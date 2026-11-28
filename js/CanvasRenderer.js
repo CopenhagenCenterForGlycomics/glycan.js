@@ -335,6 +335,11 @@ const retarget_event = function(ev) {
 };
 
 class CanvasRenderer extends Renderer {
+  // No SVG DOM behind a canvas, so there's no SVG to save - only its pixels.
+  get exports() {
+    return [{ format: 'png' }];
+  }
+
   constructor(container,layout) {
     log('CanvasRenderer');
     super(container,layout);

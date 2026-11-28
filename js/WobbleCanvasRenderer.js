@@ -12,6 +12,11 @@ import CanvasRenderer from './CanvasRenderer.js';
 // `applySway` below, instead of each reimplementing the same bbox-center
 // math independently.
 class WobbleCanvasRenderer extends CanvasRenderer {
+  // It never stops moving, so a recording is worth offering too.
+  get exports() {
+    return [{ format: 'png' }, { format: 'video' }];
+  }
+
   get animating() {
     return true;
   }

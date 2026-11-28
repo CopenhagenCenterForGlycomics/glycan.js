@@ -402,6 +402,25 @@ class Renderer {
     return this[layout_engine];
   }
 
+  // What this renderer can be saved as, for a UI to offer one button per
+  // entry (e.g. sviewer's builder, glyco.me's sugar builder): an array of
+  // { format: 'svg' | 'png' | 'video', label?: string }, where `label` names
+  // what's saved, as in "Save <label>" (default: the format). SVGRenderer offers
+  // png + svg, CanvasRenderer png only, WobbleCanvasRenderer png + video;
+  // a subclass overrides it to add or drop formats, or to relabel one.
+  get exports() {
+    return [];
+  }
+
+  // A renderer that produces its own file for a format (instead of the
+  // default snapshot of its element) returns, or resolves to,
+  // { data: Blob | string, extension } here, where `extension` (e.g.
+  // '.svg', '-pattern.svg') is appended to the download's base name;
+  // null means "use the default export".
+  exportAs(format) { // eslint-disable-line no-unused-vars
+    return null;
+  }
+
   set LayoutEngine(engine) {
     this[layout_engine] = engine;
   }

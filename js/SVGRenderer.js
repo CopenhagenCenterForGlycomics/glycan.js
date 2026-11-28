@@ -149,6 +149,10 @@ class SVGRenderer extends Renderer {
     return new SVGCanvas(container);
   }
 
+  get exports() {
+    return [{ format: 'png' }, { format: 'svg' }];
+  }
+
   static get SYMBOLS() {
     return SYMBOLS_DEF;
   }
