@@ -1,9 +1,9 @@
 'use strict';
 
 // Pure geometry for the Haeckel renderer (no DOM): hand-drawn ink strokes
-// and stippled tone. Deterministic given an rng (fizikoTextures.mulberry32).
+// and stippled tone. Deterministic given an rng (hatchingTextures.mulberry32).
 
-import { variableWidthBand } from '../Fiziko/fizikoTextures.js';
+import { variableWidthBand } from '../Hatching/hatchingTextures.js';
 
 // `points` resampled to `samples` points evenly spaced along their length
 // (the loop back to the start included when `closed`). Open lines keep both

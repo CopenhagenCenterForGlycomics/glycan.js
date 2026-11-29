@@ -1,14 +1,14 @@
 'use strict';
 
-import FizikoSVGRenderer from '../Fiziko/FizikoSVGRenderer.js';
+import HatchingSVGRenderer from '../Hatching/HatchingSVGRenderer.js';
 import HaeckelSVGCanvas from './HaeckelSVGCanvas.js';
 import RadialLayout from '../RadialLayout.js';
-import { mulberry32, stringHash } from '../Fiziko/fizikoTextures.js';
+import { mulberry32, stringHash } from '../Hatching/hatchingTextures.js';
 import { handDrawnStroke, dotsPath, ellipsePoints, fitEllipse, hexLattice, spine, haloDots } from './haeckelGeometry.js';
 import { INK } from './haeckelPalette.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
-const SCALE = FizikoSVGRenderer.GLOBAL_SCALE;   // canvas units per residue
+const SCALE = HatchingSVGRenderer.GLOBAL_SCALE;   // canvas units per residue
 
 // Ornament, in residue units unless noted.
 const CAPSULE_MARGIN = 0.4;      // capsule ring beyond the furthest residue
@@ -18,7 +18,7 @@ const HALO_DEPTH = 1.6;          // how far the halo reaches beyond the capsule
 const HALO_DOTS = 400;
 const LABEL_OFFSET = 0.28;       // linkage label: off the bond's midpoint, to its right
 
-// Haeckel renderer: FizikoSVGRenderer with the Haeckel canvas (wash,
+// Haeckel renderer: HatchingSVGRenderer with the Haeckel canvas (wash,
 // stipple, hand-drawn sepia ink on cream paper) and a radial layout.
 //
 // Ornament (`renderer.ornament`; off here, on in SNFGHaeckelOrnate below;
@@ -33,7 +33,7 @@ const LABEL_OFFSET = 0.28;       // linkage label: off the bond's midpoint, to i
 // own, with LINKS and residue identifiers) is wrapped in RadialLayout,
 // which replaces only PerformLayout - the same override FragmentRenderer
 // uses to wrap engines in FragmentLayout.
-class SNFGHaeckel extends FizikoSVGRenderer {
+class SNFGHaeckel extends HatchingSVGRenderer {
     createCanvas(container) {
         return new HaeckelSVGCanvas(container);
     }
@@ -44,7 +44,7 @@ class SNFGHaeckel extends FizikoSVGRenderer {
         this.ornaments = new WeakMap();     // sugar -> its ornament <g>
         this.element.textureFor = () => ({
             texture: 'haeckel',
-            roughness: 1,        // FizikoSVGCanvas draws buildWobblyOutline only when roughness > 0
+            roughness: 1,        // HatchingSVGCanvas draws buildWobblyOutline only when roughness > 0
             strokeWidth: 3.6,    // the ink outline, in icon units (viewBox 0 0 100 100)
             spacing: 3.4         // stipple cell, icon units
         });

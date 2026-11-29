@@ -1,6 +1,7 @@
 'use strict';
 
-// Pure geometry/math for fiziko-style textures. No DOM here, so this is
+// Pure geometry/math for hatching textures (most ported from the fiziko
+// MetaPost library, hence the fiziko.mp references below). No DOM here, so this is
 // safe to unit-test without a real browser (jsdom is fine).
 
 // Deterministic PRNG (mulberry32) so a given seed always reproduces the

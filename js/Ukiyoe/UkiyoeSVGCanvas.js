@@ -1,10 +1,10 @@
 'use strict';
 
-import FizikoSVGCanvas from '../Fiziko/FizikoSVGCanvas.js';
-import { mulberry32, hashSeed, circlePoints, woodgrainLines, variableWidthBand } from '../Fiziko/fizikoTextures.js';
+import HatchingSVGCanvas from '../Hatching/HatchingSVGCanvas.js';
+import { mulberry32, hashSeed, circlePoints, woodgrainLines, variableWidthBand } from '../Hatching/hatchingTextures.js';
 import { MACONDO_BASE64, ANOMER_BASE64 } from './fonts/ukiyoeFonts.js';
 
-// Woodblock-print look on top of FizikoSVGCanvas's clip-path machinery
+// Woodblock-print look on top of HatchingSVGCanvas's clip-path machinery
 // (icon extraction, clipping, <symbol> caching all reused as-is). What
 // changes is only how a shape is inked:
 //   - fill: a bokashi gradient (the colour deepening towards the top edge,
@@ -140,7 +140,7 @@ const nibWidth = (dx, dy, broad, thin) => {
   return broad * (thin + (1 - thin) * Math.abs(Math.sin(heading)));
 };
 
-class UkiyoeSVGCanvas extends FizikoSVGCanvas {
+class UkiyoeSVGCanvas extends HatchingSVGCanvas {
 
   constructor(container) {
     super(container);
@@ -162,7 +162,7 @@ class UkiyoeSVGCanvas extends FizikoSVGCanvas {
   }
 
   // Labels (residue names and linkages) in Macondo, through the font hooks
-  // FizikoSVGCanvas has for this (as HeraldicSVGCanvas does).
+  // HatchingSVGCanvas has for this (as HeraldicSVGCanvas does).
   // Printed on washi: the amino-acid label and backbone use the print's
   // own ink, which turns with the paper, like the outlines and linkages.
   get inkColor() {
@@ -195,7 +195,7 @@ class UkiyoeSVGCanvas extends FizikoSVGCanvas {
 
   // The bokashi should deepen at the top of the screen whatever way the
   // residue is turned, so the icon's own rotation goes into its texture
-  // options: FizikoSVGCanvas caches one icon per distinct options, so each
+  // options: HatchingSVGCanvas caches one icon per distinct options, so each
   // rotation in use is built once (at most a handful: layout direction,
   // fucose tilts), and paintTexture counter-rotates the gradient by it.
   use(ref, x, y, width, height, rotation = 0) {

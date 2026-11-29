@@ -6,7 +6,7 @@
 // in monochrome print. Here that's used the other way round - every SNFG
 // residue already has its own fixed color, so it's classified to its
 // nearest tincture and drawn with that tincture's pattern as a fiziko-style
-// "ink" texture (the texture/hatchAngle/spacing options FizikoSVGCanvas's
+// "ink" texture (the texture/hatchAngle/spacing options HatchingSVGCanvas's
 // paintTexture already knows how to draw).
 
 const hexToHsl = (hex) => {
@@ -34,7 +34,7 @@ const hexToHsl = (hex) => {
   return { h: h * 60, s, l };
 };
 
-// Petra Sancta pattern per tincture. Angles follow fizikoTextures'
+// Petra Sancta pattern per tincture. Angles follow hatchingTextures'
 // hatchLines convention (0 = horizontal, 90 = vertical, 45/-45 = the two
 // diagonals). jitter/roughness are kept low - heraldic hatching is
 // conventionally crisp technical line work, not a hand-sketched texture.

@@ -1,7 +1,7 @@
 /*global QUnit*/
 'use strict';
 
-import { mulberry32 } from '../../js/Fiziko/fizikoTextures.js';
+import { mulberry32 } from '../../js/Hatching/hatchingTextures.js';
 import { handDrawnStroke, stipplePoints, resampleByLength, hexLattice, haloDots, fitEllipse, inEllipse } from '../../js/Haeckel/haeckelGeometry.js';
 
 QUnit.module('Haeckel geometry', {

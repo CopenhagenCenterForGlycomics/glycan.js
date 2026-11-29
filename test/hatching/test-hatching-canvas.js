@@ -1,19 +1,19 @@
 /*global QUnit*/
 'use strict';
 
-import FizikoSVGCanvas from '../../js/Fiziko/FizikoSVGCanvas';
+import HatchingSVGCanvas from '../../js/Hatching/HatchingSVGCanvas';
 
 // Only the standalone circle()/polygon() primitives are exercised here.
 // The use()-based icon-transform path needs a real browser's getBBox(),
-// which jsdom does not implement - see FizikoSVGCanvas.js.
+// which jsdom does not implement - see HatchingSVGCanvas.js.
 
 const makeContainer = () => document.createElement('div');
 
-QUnit.module('Test FizikoSVGCanvas shape primitives', {
+QUnit.module('Test HatchingSVGCanvas shape primitives', {
 });
 
 QUnit.test('solid texture draws a filled circle plus its outline, no clipPath', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.circle(10, 10, 5, { texture: 'solid', fill: '#f00', seed: 1 });
   assert.equal(canvas.canvas.querySelectorAll('clipPath').length, 0);
   // filled shape + outline clone = 2 <circle> elements
@@ -21,13 +21,13 @@ QUnit.test('solid texture draws a filled circle plus its outline, no clipPath', 
 });
 
 QUnit.test('outline can be disabled', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.circle(10, 10, 5, { texture: 'solid', fill: '#f00', seed: 1, outline: false });
   assert.equal(canvas.canvas.querySelectorAll('circle').length, 1);
 });
 
 QUnit.test('outline is drawn on textured shapes too, in its own color when given', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.circle(10, 10, 5, { texture: 'hatch', fill: '#00f', stroke: '#111', seed: 1, spacing: 2 });
   const outline = [...canvas.canvas.querySelectorAll('circle')].find((el) => !el.closest('clipPath') && el.getAttribute('fill') === 'none');
   assert.ok(outline, 'an unfilled outline circle exists alongside the clip source');
@@ -35,18 +35,18 @@ QUnit.test('outline is drawn on textured shapes too, in its own color when given
 });
 
 QUnit.test('hatch texture wraps the shape in a clipPath', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.circle(10, 10, 5, { texture: 'hatch', fill: '#00f', seed: 1, spacing: 2 });
   assert.equal(canvas.canvas.querySelectorAll('clipPath').length, 1);
   assert.ok(canvas.canvas.querySelectorAll('g[clip-path] line').length > 0);
 });
 
 QUnit.test('crosshatch draws two angled sets of lines', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.circle(10, 10, 5, { texture: 'hatch', fill: '#0f0', seed: 5, spacing: 2 });
   const hatchLineCount = canvas.canvas.querySelectorAll('clipPath')[0].parentNode.querySelectorAll('g[clip-path] line').length;
 
-  const crossCanvas = new FizikoSVGCanvas(makeContainer());
+  const crossCanvas = new HatchingSVGCanvas(makeContainer());
   crossCanvas.circle(10, 10, 5, { texture: 'crosshatch', fill: '#0f0', seed: 5, spacing: 2 });
   const crossLineCount = crossCanvas.canvas.querySelectorAll('g[clip-path] line').length;
 
@@ -54,38 +54,38 @@ QUnit.test('crosshatch draws two angled sets of lines', function(assert) {
 });
 
 QUnit.test('shaded texture draws concentric ring paths, no clipPath needed', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.circle(10, 10, 5, { texture: 'shaded', fill: '#000', seed: 2, rings: 4, samples: 8 });
   assert.equal(canvas.canvas.querySelectorAll('g[clip-path] path').length, 4);
 });
 
 QUnit.test('polygon supports the same texture options as circle', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.polygon([[0, 0], [10, 0], [10, 10], [0, 10]], { texture: 'woodgrain', fill: '#000', seed: 3, spacing: 4, knots: 2, samples: 6 });
   assert.equal(canvas.canvas.querySelectorAll('clipPath polygon').length, 1);
   assert.ok(canvas.canvas.querySelectorAll('g[clip-path] path').length > 0);
 });
 
 QUnit.test('shading textures work on non-circular shapes too', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.polygon([[0, 0], [20, 0], [20, 20], [0, 20]], { texture: 'shaded', fill: '#000', seed: 4, rings: 5, samples: 8 });
   assert.equal(canvas.canvas.querySelectorAll('g[clip-path] path').length, 5);
 });
 
 QUnit.test('latitude and longitude textures render bands clipped to the shape', function(assert) {
-  const latCanvas = new FizikoSVGCanvas(makeContainer());
+  const latCanvas = new HatchingSVGCanvas(makeContainer());
   latCanvas.circle(10, 10, 8, { texture: 'latitude', fill: '#000', seed: 6, axisTilt: 30, rings: 6, samples: 16 });
   assert.ok(latCanvas.canvas.querySelectorAll('g[clip-path] path').length > 0);
 
-  const lonCanvas = new FizikoSVGCanvas(makeContainer());
+  const lonCanvas = new HatchingSVGCanvas(makeContainer());
   lonCanvas.circle(10, 10, 8, { texture: 'longitude', fill: '#000', seed: 6, axisTilt: 30, meridians: 5, samples: 16 });
   assert.ok(lonCanvas.canvas.querySelectorAll('g[clip-path] path').length > 0);
 });
 
 QUnit.test('the same seed reproduces identical geometry', function(assert) {
-  const canvasA = new FizikoSVGCanvas(makeContainer());
+  const canvasA = new HatchingSVGCanvas(makeContainer());
   canvasA.circle(10, 10, 5, { texture: 'shaded', fill: '#000', seed: 11, rings: 3, samples: 6 });
-  const canvasB = new FizikoSVGCanvas(makeContainer());
+  const canvasB = new HatchingSVGCanvas(makeContainer());
   canvasB.circle(10, 10, 5, { texture: 'shaded', fill: '#000', seed: 11, rings: 3, samples: 6 });
 
   const dA = [...canvasA.canvas.querySelectorAll('g[clip-path] path')].map((el) => el.getAttribute('d'));
@@ -94,7 +94,7 @@ QUnit.test('the same seed reproduces identical geometry', function(assert) {
 });
 
 QUnit.test('dots texture fills the clipped shape with circles in the fill color', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.circle(10, 10, 5, { texture: 'dots', fill: '#ffd400', seed: 1, spacing: 3 });
   assert.equal(canvas.canvas.querySelectorAll('clipPath').length, 1);
   const dots = canvas.canvas.querySelectorAll('g[clip-path] circle');
@@ -103,7 +103,7 @@ QUnit.test('dots texture fills the clipped shape with circles in the fill color'
 });
 
 QUnit.test('crosshatch honors an explicit hatchAngle2 instead of always +90', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.circle(10, 10, 10, {
     texture: 'crosshatch', fill: '#000', seed: 9, spacing: 2, jitter: 0, hatchAngle: 45, hatchAngle2: -45
   });
@@ -119,7 +119,7 @@ QUnit.test('crosshatch honors an explicit hatchAngle2 instead of always +90', fu
 });
 
 QUnit.test('hatch lines can be dashed (e.g. heraldic Orange/Rose/Blue Celeste)', function(assert) {
-  const canvas = new FizikoSVGCanvas(makeContainer());
+  const canvas = new HatchingSVGCanvas(makeContainer());
   canvas.circle(10, 10, 5, { texture: 'hatch', fill: '#f90', seed: 1, spacing: 3, dasharray: '5,2,1,2' });
   const lines = [...canvas.canvas.querySelectorAll('g[clip-path] line')];
   assert.ok(lines.length > 0);

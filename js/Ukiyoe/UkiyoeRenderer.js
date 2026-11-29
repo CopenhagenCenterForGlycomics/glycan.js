@@ -1,13 +1,13 @@
 'use strict';
 
-import FizikoSVGRenderer from '../Fiziko/FizikoSVGRenderer.js';
+import HatchingSVGRenderer from '../Hatching/HatchingSVGRenderer.js';
 import UkiyoeSVGCanvas from './UkiyoeSVGCanvas.js';
 
-// Ukiyo-e / woodblock-print renderer: FizikoSVGRenderer with the ukiyo-e
+// Ukiyo-e / woodblock-print renderer: HatchingSVGRenderer with the ukiyo-e
 // canvas (UkiyoeSVGCanvas: bokashi fill with woodgrain, calligraphic ink
 // outlines, tapered linkages). Every residue gets the same texture; the
 // colour is the residue's own.
-class SNFGUkiyoe extends FizikoSVGRenderer {
+class SNFGUkiyoe extends HatchingSVGRenderer {
   createCanvas(container) {
     return new UkiyoeSVGCanvas(container);
   }
@@ -16,7 +16,7 @@ class SNFGUkiyoe extends FizikoSVGRenderer {
     super(container, layout);
     this.element.textureFor = () => ({
       texture: 'ukiyoe',
-      roughness: 1,          // FizikoSVGCanvas draws buildWobblyOutline only when roughness > 0
+      roughness: 1,          // HatchingSVGCanvas draws buildWobblyOutline only when roughness > 0
       strokeWidth: 4.5,        // the outline at its broadest, in icon units (viewBox 0 0 100 100)
       spacing: 6,
       knots: 2,

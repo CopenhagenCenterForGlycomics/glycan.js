@@ -1,11 +1,11 @@
 'use strict';
 
-import FizikoSVGCanvas from '../Fiziko/FizikoSVGCanvas.js';
+import HatchingSVGCanvas from '../Hatching/HatchingSVGCanvas.js';
 import FONDAMENTO_BASE64, { FONDAMENTO_ITALIC_BASE64 } from './fonts/fondamentoFont.js';
 
-// Reuses FizikoSVGCanvas's clip-path "ink" machinery and residue-label
+// Reuses HatchingSVGCanvas's clip-path "ink" machinery and residue-label
 // handling (FIZIKO_TEXT_LABELS) entirely unchanged - the only difference is
-// which font gets embedded and applied, which FizikoSVGCanvas exposes as a
+// which font gets embedded and applied, which HatchingSVGCanvas exposes as a
 // small set of overridable hooks (buildFontFaceCSS/fontFamily/
 // labelFontFamily) for exactly this purpose.
 const HERALDIC_FONT_FAMILY = "'Fondamento', Georgia, 'Times New Roman', serif";
@@ -35,9 +35,9 @@ const PAPER_TEXTURE = [
 
 const BLACK = new Set(['#000', '#000000', 'black']);
 
-class HeraldicSVGCanvas extends FizikoSVGCanvas {
+class HeraldicSVGCanvas extends HatchingSVGCanvas {
 
-  // Inherits FizikoSVGCanvas's findSymbol-only lookups; opt-in is per
+  // Inherits HatchingSVGCanvas's findSymbol-only lookups; opt-in is per
   // class (see SVGCanvas.js).
   static get LAZY_SYMBOLS() {
     return true;

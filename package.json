@@ -38,7 +38,11 @@
     "./renderers/haworth.js": "./js/Haworth/HaworthRenderer.js",
     "./renderers/chair": "./js/Haworth/ChairRenderer.js",
     "./renderers/chair.js": "./js/Haworth/ChairRenderer.js",
-    "./svgcanvas": "./js/SVGCanvas.js"
+    "./svgcanvas": "./js/SVGCanvas.js",
+    "./canvascanvas": "./js/CanvasCanvas.js",
+    "./renderers/hatching": "./js/Hatching/HatchingSVGRenderer.js",
+    "./renderers/hatching/canvas": "./js/Hatching/HatchingSVGCanvas.js",
+    "./renderers/hatching/textures": "./js/Hatching/hatchingTextures.js"
   },
   "dependencies": {
     "debug": "^4.4.1",

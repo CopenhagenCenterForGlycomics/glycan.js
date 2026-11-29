@@ -12,9 +12,9 @@ import {
   longitudeBands,
   woodgrainLines,
   variableWidthOutline
-} from '../../js/Fiziko/fizikoTextures';
+} from '../../js/Hatching/hatchingTextures';
 
-QUnit.module('Test fiziko texture generators', {
+QUnit.module('Test hatching texture generators', {
 });
 
 QUnit.test('mulberry32 is deterministic for a given seed', function(assert) {

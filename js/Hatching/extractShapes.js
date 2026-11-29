@@ -3,7 +3,7 @@
 // Pulls plain shape descriptors out of a sugars.svg <symbol>, adapted from
 // the equivalent extractor in js/CanvasRenderer.js (extract_paths /
 // populate_path). Kept as its own small, DOM-attribute-only copy here so
-// js/Fiziko/ has no dependency edges into other core files. O(n) in the
+// js/Hatching/ has no dependency edges into other core files. O(n) in the
 // symbol's child element count - a handful of shapes per icon.
 
 const attrNum = (el, name) => parseFloat(el.getAttribute(name));

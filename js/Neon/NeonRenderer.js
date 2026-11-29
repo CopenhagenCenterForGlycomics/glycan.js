@@ -1,11 +1,11 @@
 'use strict';
 
-import FizikoSVGRenderer from '../Fiziko/FizikoSVGRenderer.js';
+import HatchingSVGRenderer from '../Hatching/HatchingSVGRenderer.js';
 import NeonSVGCanvas from './NeonSVGCanvas.js';
-import { stringHash } from '../Fiziko/fizikoTextures.js';
+import { stringHash } from '../Hatching/hatchingTextures.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
-const SCALE = FizikoSVGRenderer.GLOBAL_SCALE;   // canvas units per residue
+const SCALE = HatchingSVGRenderer.GLOBAL_SCALE;   // canvas units per residue
 
 // Ornament, in residue units unless noted.
 const FRAME_PAD = 0.45;         // first diamond beyond the residues
@@ -20,7 +20,7 @@ const STRIPE_RISE = 3.2;        // how far the stripes rise above the frame
 
 let nextGradient = 0;
 
-// Synthwave / outrun neon renderer: FizikoSVGRenderer with the neon canvas
+// Synthwave / outrun neon renderer: HatchingSVGRenderer with the neon canvas
 // (dark glass residues in neon tubes of their SNFG hue, magenta linkage
 // tubes, Orbitron labels, a starry night with planets and a grid floor).
 // The normal layout; every residue gets the same texture, coloured by its
@@ -30,7 +30,7 @@ let nextGradient = 0;
 // diamonds (squares at 45 degrees) framing the glycan, and a band of rainbow
 // stripes rising from the top of the frame and fading out - drawn behind
 // every residue and linkage, from their final positions.
-class SNFGNeon extends FizikoSVGRenderer {
+class SNFGNeon extends HatchingSVGRenderer {
     createCanvas(container) {
         return new NeonSVGCanvas(container);
     }
@@ -41,7 +41,7 @@ class SNFGNeon extends FizikoSVGRenderer {
         this.ornaments = new WeakMap();     // sugar -> its ornament <g>
         this.element.textureFor = () => ({
             texture: 'neon',
-            roughness: 1        // FizikoSVGCanvas draws buildWobblyOutline only when roughness > 0
+            roughness: 1        // HatchingSVGCanvas draws buildWobblyOutline only when roughness > 0
         });
     }
 

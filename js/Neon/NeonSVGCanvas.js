@@ -1,10 +1,10 @@
 'use strict';
 
-import FizikoSVGCanvas from '../Fiziko/FizikoSVGCanvas.js';
-import { mulberry32, circlePoints } from '../Fiziko/fizikoTextures.js';
+import HatchingSVGCanvas from '../Hatching/HatchingSVGCanvas.js';
+import { mulberry32, circlePoints } from '../Hatching/hatchingTextures.js';
 import ORBITRON_BASE64 from './fonts/orbitronFont.js';
 
-// Synthwave / outrun neon on FizikoSVGCanvas's clip-path machinery (icon
+// Synthwave / outrun neon on HatchingSVGCanvas's clip-path machinery (icon
 // extraction, clipping, <symbol> caching all reused). Residues are dark
 // glass with a faint inner rim and scanlines, outlined in a neon tube of
 // their own SNFG hue at full saturation; linkages are hot-magenta tubes;
@@ -133,7 +133,7 @@ const planetsFor = (seed) => {
     return placed.map((p) => [planet(p.hue, { speckle: p.speckle, rng }), `${p.size.toFixed(1)}% auto`, `${p.x.toFixed(1)}% ${p.y.toFixed(1)}%`]);
 };
 
-class NeonSVGCanvas extends FizikoSVGCanvas {
+class NeonSVGCanvas extends HatchingSVGCanvas {
 
     constructor(container) {
         super(container);

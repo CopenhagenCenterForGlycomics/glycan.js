@@ -1,13 +1,13 @@
 'use strict';
 
-import FizikoSVGCanvas from '../Fiziko/FizikoSVGCanvas.js';
-import { mulberry32, hashSeed, circlePoints, lightVector, inkDensityAt } from '../Fiziko/fizikoTextures.js';
+import HatchingSVGCanvas from '../Hatching/HatchingSVGCanvas.js';
+import { mulberry32, hashSeed, circlePoints, lightVector, inkDensityAt } from '../Hatching/hatchingTextures.js';
 import { handDrawnStroke, stipplePoints, dotsPath } from './haeckelGeometry.js';
 import { PAPER, INK, washFor } from './haeckelPalette.js';
 import EB_GARAMOND_ITALIC_BASE64 from './fonts/ebGaramondFont.js';
 
 // A naturalist's lithograph plate after Haeckel's Kunstformen der Natur,
-// on FizikoSVGCanvas's clip-path machinery (icon extraction, clipping,
+// on HatchingSVGCanvas's clip-path machinery (icon extraction, clipping,
 // <symbol> caching all reused). Each residue, bottom to top: paper, a
 // translucent watercolour wash slightly off register with a darker edge
 // where the pigment pools, stippled tone lit from the upper left, and a
@@ -30,7 +30,7 @@ const loopOf = (geometry) => geometry.points || circlePoints(geometry.center, ge
 
 const loopPath = (points) => `M${points.map((p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join(' L')} Z`;
 
-class HaeckelSVGCanvas extends FizikoSVGCanvas {
+class HaeckelSVGCanvas extends HatchingSVGCanvas {
 
     constructor(container) {
         super(container);
