@@ -7,7 +7,7 @@ import SYMBOLS_DEF from '../../sugars.svg';
 
 
 // Base renderer for the textured "ink" styles (Fiziko, Heraldic, Ukiyo-e,
-// Haeckel, and external ones such as Neon). SVGRenderer.js's createCanvas()
+// Haeckel, and external ones such as neon-glycan.js's neon). SVGRenderer.js's createCanvas()
 // hook (added for exactly this - swap in a differently-drawing SVGCanvas
 // subclass while still getting the base constructor's glycanjs namespace
 // and mouse/touch event wiring) does the canvas swap; this class just needs

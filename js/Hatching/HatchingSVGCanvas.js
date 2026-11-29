@@ -17,7 +17,7 @@ import {
 } from './hatchingTextures.js';
 
 // The textured "ink" drawing machinery shared by Fiziko, Heraldic, Ukiyo-e,
-// Haeckel (and any external hand-drawn/engraved/printed style, e.g. Neon):
+// Haeckel (and any external hand-drawn/engraved/printed style, e.g. neon-glycan.js):
 // icon extraction, clip-path textures, wobbly outlines, the shared
 // textured-icon cache. No embedded font: buildFontFaceCSS() returns '' and
 // the font getters give a system stack, so a style subclass adds its own
@@ -255,7 +255,7 @@ class HatchingSVGCanvas extends SVGCanvas {
 
   // Residue-name label colour (Ser/Thr/Asn/Hyl) - built directly in
   // buildTexturedIcon above, not through text(), so a subclass overriding
-  // text() for its own label styling (NeonSVGCanvas's glow) needs this too
+  // text() for its own label styling (neon-glycan.js's NeonSVGCanvas glow) needs this too
   // or this one label is left plain while every linkage label glows.
   styleTextLabel(text) {
     text.setAttribute('fill', this.fillOverride || this.inkColor);

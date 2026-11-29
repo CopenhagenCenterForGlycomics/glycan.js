@@ -32,8 +32,6 @@
     "./renderers/ukiyoe.js": "./js/Ukiyoe/UkiyoeRenderer.js",
     "./renderers/haeckel": "./js/Haeckel/HaeckelRenderer.js",
     "./renderers/haeckel.js": "./js/Haeckel/HaeckelRenderer.js",
-    "./renderers/neon": "./js/Neon/NeonRenderer.js",
-    "./renderers/neon.js": "./js/Neon/NeonRenderer.js",
     "./renderers/haworth": "./js/Haworth/HaworthRenderer.js",
     "./renderers/haworth.js": "./js/Haworth/HaworthRenderer.js",
     "./renderers/chair": "./js/Haworth/ChairRenderer.js",
