@@ -169,23 +169,40 @@ QUnit.test('overlapping chains at a branch point split, not blend, at the shared
   const el = document.createElement('div');
   const renderer = new RecordingSVGRenderer(el, SugarAwareLayout);
   renderer.addSugar(composite);
-  return renderer.refresh().then(() => {
-    const bgCalls = renderer.primitiveCalls.filter(c => c.method === 'renderHighlightBackground');
-    const type1 = bgCalls.find(c => c.motifName === 'Type 1 chain');
-    const type2 = bgCalls.find(c => c.motifName === 'Type 2 chain');
-    assert.ok(type1 && type2, 'both chains get their own highlight call');
+  return Promise.resolve(renderer.constructor.SYMBOLS)
+    .then(() => renderer.appendSymbols())
+    .then(() => renderer.refresh())
+    .then(() => {
+      const bgCalls = renderer.primitiveCalls.filter(c => c.method === 'renderHighlightBackground');
+      const type1 = bgCalls.find(c => c.motifName === 'Type 1 chain');
+      const type2 = bgCalls.find(c => c.motifName === 'Type 2 chain');
+      assert.ok(type1 && type2, 'both chains get their own highlight call');
 
-    // Each chain draws a single rect hugging just its own two residues (not
-    // one box spanning the whole structure) — the shared GlcNAc contributes
-    // only its own half to each.
-    assert.equal(type1.positions.length, 1);
-    assert.equal(type2.positions.length, 1);
+      // Each chain draws: a neck, the shared GlcNAc's own icon shape (its
+      // real square outline, clipped to its half), and its own Gal's icon
+      // shape (a circle, unclipped) — not one box spanning the whole
+      // structure. Both the square (from sugars.svg's <rect>) and any
+      // non-circle icon (diamond/triangle/etc.) reduce to 'path' + a raw `d`
+      // — only a residue with no resolvable icon falls back to a plain rect.
+      assert.equal(type1.positions.length, 3);
+      assert.equal(type2.positions.length, 3);
 
-    const [r1] = type1.positions, [r2] = type2.positions;
-    const overlapX = Math.min(r1.x + r1.width, r2.x + r2.width) - Math.max(r1.x, r2.x);
-    const padding = 2 * 4; // motifPadding on each side of the split seam
-    assert.ok(overlapX <= padding + 1, `rects only touch at the padded seam, not across the whole shared residue (overlap ${overlapX})`);
-  });
+      const glcnac1 = type1.positions.find(i => i.kind === 'path');
+      const glcnac2 = type2.positions.find(i => i.kind === 'path');
+      const gal1 = type1.positions.find(i => i.kind === 'circle');
+      const gal2 = type2.positions.find(i => i.kind === 'circle');
+      assert.ok(glcnac1 && glcnac2, 'GlcNAc (HexNAc) hugs its real square outline');
+      assert.ok(gal1 && gal2, 'each Gal (hexose) hugs as a circle, unclipped');
+      assert.ok(glcnac1.clip && glcnac2.clip, 'the shared GlcNAc is clipped under both motifs');
+      assert.notOk(gal1.clip || gal2.clip, 'the exclusive Gal residues are not clipped');
+
+      // The two halves of the shared GlcNAc should meet exactly (its clip
+      // regions), not overlap across the whole residue.
+      const c1 = glcnac1.clip, c2 = glcnac2.clip;
+      const overlapX = Math.min(c1.x + c1.width, c2.x + c2.width) - Math.max(c1.x, c2.x);
+      const overlapY = Math.min(c1.y + c1.height, c2.y + c2.height) - Math.max(c1.y, c2.y);
+      assert.ok(overlapX <= 0 || overlapY <= 0, `clip halves meet, don't overlap (overlapX ${overlapX}, overlapY ${overlapY})`);
+    });
 });
 
 QUnit.test('branch label triggers renderResidueBadge with kind=branch-label', (assert) => {

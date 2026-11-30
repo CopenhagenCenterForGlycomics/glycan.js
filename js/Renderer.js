@@ -534,6 +534,14 @@ class Renderer {
 
   renderHighlightBackground(container, positions, opts) {}
 
+  // The padded shape to hug around `residue` for a chain highlight, read
+  // from the residue's own icon (circle/square/diamond/triangle/etc.) rather
+  // than a plain box — backend-specific because each already has its own
+  // way of reading a sugars.svg symbol's geometry (SVGRenderer resolves the
+  // real <symbol> DOM node; CanvasRenderer pre-extracts path data at icon
+  // load time). Returns null to fall back to a plain padded rect.
+  highlightShapeFor(container, residue, pos, padding) { return null; }
+
   renderResidueBadge(container, position, text, corner, opts) {}
 
   setResidueFill(residueElement, fillSpec) {}

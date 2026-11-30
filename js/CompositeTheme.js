@@ -17,7 +17,10 @@ export const DEFAULT_THEME = Object.freeze({
   },
   motifOpacity:        0.3,
   motifCornerRadius:   8,
-  motifPadding:        4,
+  motifPadding:        10,
+  // Thickness of the "neck" connecting adjacent highlighted residues in a
+  // chain, as a fraction of a residue's own width.
+  motifNeckWidthFactor: 0.35,
 
   arcColorNeuAc:        '#a64d79',
   arcColorNeuGc:        '#7daad8',

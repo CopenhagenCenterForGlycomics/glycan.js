@@ -1,6 +1,7 @@
 'use strict';
 import SVGRenderer from './SVGRenderer.js';
 import CanvasRenderer from './CanvasRenderer.js';
+import extractShapes from './Hatching/extractShapes.js';
 import { DEFAULT_THEME, slug } from './CompositeTheme.js';
 import {
   WEIGHT, SATURATION, LOG2FC, PVALUE,
@@ -31,15 +32,40 @@ function resolveColormap(colormap, value, range) {
   }
 }
 
-function unionBBox(positions) {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const p of positions) {
-    if (p.x < minX) minX = p.x;
-    if (p.y < minY) minY = p.y;
-    if (p.x + p.width > maxX) maxX = p.x + p.width;
-    if (p.y + p.height > maxY) maxY = p.y + p.height;
+// A padded shape descriptor hugging the residue's *actual* icon outline,
+// positioned in the same scaled coordinates as its layout position. `rawShape`
+// is one entry extracted from the residue's own sugars.svg <symbol> — a
+// circle ({cx, cy, r}) or anything else (rect/polygon/polyline/path), which
+// all reduce to an SVG path `d` string in the icon's native 0-100 viewBox —
+// so this needs no per-identifier lookup table and stays correct if the
+// icon set ever changes. Padding grows the shape outward by roughly
+// `padding` real pixels, applied as a uniform scale around the icon's own
+// centre (50,50 in icon space) rather than per-vertex, so it doesn't
+// distort asymmetric shapes (e.g. a triangle) unevenly.
+function iconShapeDescriptor(rawShape, pos, padding) {
+  const sx = pos.width / 100, sy = pos.height / 100; // icon space -> layout space
+  const padIconSpace = padding / Math.max(sx, sy);
+
+  if (rawShape.r !== undefined) {
+    return {
+      kind: 'circle',
+      cx: pos.x + rawShape.cx * sx,
+      cy: pos.y + rawShape.cy * sy,
+      r: (rawShape.r + padIconSpace) * Math.max(sx, sy),
+    };
   }
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+
+  const padScale = 1 + padIconSpace / 50;
+  return {
+    kind: 'path',
+    d: rawShape.d,
+    // translate+scale into layout space, then grow `padScale`x around the
+    // icon's own centre (50,50) before that happens — as both an SVG
+    // transform string and its raw components, for backends (Canvas) that
+    // apply the same mapping via their own transform calls instead.
+    transform: `translate(${pos.x},${pos.y}) scale(${sx},${sy}) translate(50,50) scale(${padScale}) translate(-50,-50)`,
+    tx: pos.x, ty: pos.y, sx, sy, padScale,
+  };
 }
 
 // renderArcThickness() is shared by sialylation arcs (species 'neuac'/'neugc')
@@ -326,13 +352,15 @@ export const CompositeMixin = (BaseRenderer) => class extends BaseRenderer {
     }
   }
 
-  // Highlights are drawn per adjacent (parent, child) pair within a motif's own
-  // chain ("edges"), not as one box over the whole chain's bounding area — so
-  // the shading hugs the actual residues and the path they form, bends
-  // included, instead of a loose rectangle with empty corners. A residue that
-  // belongs to more than one motif (e.g. a branch point shared by an
-  // overlapping Type 1 and Type 2 chain) is split in half along the two
-  // chains' edges, instead of one motif silently claiming the whole residue.
+  // Highlights hug each residue's own icon outline (circle/square/diamond/
+  // triangle — see highlightShapeFor()), connected chain-member to
+  // chain-member by a thick "neck" line, rather than one box over the whole
+  // chain's bounding area — so the shading follows the actual residues and
+  // the path they form, bends included, instead of a loose rectangle with
+  // empty corners. A residue that belongs to more than one motif (e.g. a
+  // branch point shared by an overlapping Type 1 and Type 2 chain) is split
+  // in half along the two chains' edges, instead of one motif silently
+  // claiming the whole residue.
   _renderHighlights(container, sugar, SCALE = 100) {
     const positionOf = (res) => {
       const rawPos = this.getResiduePosition(res);
@@ -367,12 +395,17 @@ export const CompositeMixin = (BaseRenderer) => class extends BaseRenderer {
       return out;
     };
 
-    // Precompute how to split every shared residue's own box, once per
+    // Precompute how to split every shared residue's own shape, once per
     // residue, from *all* the motifs meeting there at once — not from one
     // motif's single edge considered in isolation, which (e.g. when every
     // sibling sits mostly above its parent) can pick the wrong axis and have
     // two motifs' "halves" mostly overlap instead of sitting side by side.
-    const halvesByResidue = new Map(); // residue -> Map(motif -> rect)
+    // Each half is a clip region, not a resized shape — hugely oversized
+    // beyond the residue's own bounds except at the split line(s), so it
+    // reliably clips any icon shape (circle/diamond/triangle/rect) to just
+    // the side facing that motif's own continuation.
+    const MARGIN = 1e6;
+    const clipByResidue = new Map(); // residue -> Map(motif -> clip rect)
     for (const res of sugar.composition()) {
       const motifs = res.getTag(HIGHLIGHT);
       if (!motifs || motifs.length < 2) continue;
@@ -395,27 +428,48 @@ export const CompositeMixin = (BaseRenderer) => class extends BaseRenderer {
       const n = perMotif.length;
       const slice = new Map();
       perMotif.forEach(({ motif }, i) => {
-        slice.set(motif, axis === 'x'
-          ? { x: pos.x + i * (pos.width / n),  y: pos.y, width: pos.width / n, height: pos.height }
-          : { x: pos.x, y: pos.y + i * (pos.height / n), width: pos.width, height: pos.height / n });
+        if (axis === 'x') {
+          const w = pos.width / n, x0 = pos.x + i * w;
+          slice.set(motif, {
+            x: i === 0 ? x0 - MARGIN : x0, y: pos.y - MARGIN,
+            width: w + (i === 0 ? MARGIN : 0) + (i === n - 1 ? MARGIN : 0),
+            height: pos.height + MARGIN * 2,
+          });
+        } else {
+          const h = pos.height / n, y0 = pos.y + i * h;
+          slice.set(motif, {
+            x: pos.x - MARGIN, y: i === 0 ? y0 - MARGIN : y0,
+            width: pos.width + MARGIN * 2,
+            height: h + (i === 0 ? MARGIN : 0) + (i === n - 1 ? MARGIN : 0),
+          });
+        }
       });
-      halvesByResidue.set(res, slice);
+      clipByResidue.set(res, slice);
     }
 
-    const rectFor = (res, motif, pos) => {
-      const slice = halvesByResidue.get(res);
-      return (slice && slice.get(motif)) || pos;
+    const padding = this.theme.motifPadding || 4;
+    const neckWidthFactor = this.theme.motifNeckWidthFactor || 0.35;
+
+    const shapeFor = (res, motif, pos) => {
+      const shape = this.highlightShapeFor(container, res, pos, padding) || {
+        kind: 'rect',
+        x: pos.x - padding, y: pos.y - padding,
+        width: pos.width + padding * 2, height: pos.height + padding * 2,
+      };
+      const clipMap = clipByResidue.get(res);
+      if (clipMap && clipMap.has(motif)) shape.clip = clipMap.get(motif);
+      return shape;
     };
 
-    const padding = this.theme.motifPadding || 4;
-    const pad = (p) => ({
-      x: p.x - padding, y: p.y - padding,
-      width: p.width + padding * 2, height: p.height + padding * 2,
-    });
-
     for (const [motif, resSet] of residuesByMotif) {
-      const rects = [];
-      const hasEdge = new Set();
+      const items = [];
+      const added = new Set();
+      const addShape = (res) => {
+        if (added.has(res)) return;
+        added.add(res);
+        const pos = positionOf(res);
+        if (pos) items.push(shapeFor(res, motif, pos));
+      };
 
       for (const res of resSet) {
         const parent = res.parent;
@@ -423,30 +477,28 @@ export const CompositeMixin = (BaseRenderer) => class extends BaseRenderer {
         const resPos = positionOf(res), parentPos = positionOf(parent);
         if (!resPos || !parentPos) continue;
 
-        hasEdge.add(res);
-        hasEdge.add(parent);
-        rects.push(pad(unionBBox([
-          rectFor(res, motif, resPos),
-          rectFor(parent, motif, parentPos),
-        ])));
+        items.push({
+          kind: 'neck',
+          x1: resPos.x + resPos.width / 2, y1: resPos.y + resPos.height / 2,
+          x2: parentPos.x + parentPos.width / 2, y2: parentPos.y + parentPos.height / 2,
+          width: Math.min(resPos.width, parentPos.width) * neckWidthFactor,
+        });
+        addShape(res);
+        addShape(parent);
       }
 
       // Residues with no same-motif neighbour (isolated single-residue
-      // motifs) still get their own hugging rect, full-size.
-      for (const res of resSet) {
-        if (hasEdge.has(res)) continue;
-        const pos = positionOf(res);
-        if (pos) rects.push(pad(rectFor(res, motif, pos)));
-      }
+      // motifs) still get their own hugging shape.
+      for (const res of resSet) addShape(res);
 
-      if (rects.length === 0) continue;
+      if (items.length === 0) continue;
 
       const anyResidue = resSet.values().next().value;
       const color = (this.compositeOptions.motifColorFn
         ? this.compositeOptions.motifColorFn(motif.name, anyResidue)
         : null) || (this.theme.motifColors && this.theme.motifColors[motif.name]) || motif.color || '#eee';
 
-      this.renderHighlightBackground(container, rects, {
+      this.renderHighlightBackground(container, items, {
         color,
         opacity: this.theme.motifOpacity,
         cornerRadius: this.theme.motifCornerRadius,
@@ -702,22 +754,74 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
     }
   }
 
-  renderHighlightBackground(container, positions, opts) {
-    if (!positions || positions.length === 0 || !container.group) return;
+  highlightShapeFor(container, residue, pos, padding) {
+    if (!container.findSymbol) return null;
+    const symbol = container.findSymbol(residue.identifier.toLowerCase());
+    if (!symbol) return null;
+    const [rawShape] = extractShapes(symbol);
+    if (!rawShape) return null;
+    return iconShapeDescriptor(rawShape, pos, padding);
+  }
 
-    // One rect per residue/edge, grouped under a single opacity — so same-
-    // colour rects that overlap (e.g. either side of a bridged gap) read as
-    // one continuous shape instead of visibly darkening where they overlap.
+  renderHighlightBackground(container, items, opts) {
+    if (!items || items.length === 0 || !container.group) return;
+
+    // Each item (a residue's own shape, or a "neck" bridging two adjacent
+    // ones) is its own element, grouped under a single opacity — so same-
+    // colour shapes that overlap (e.g. a neck meeting a residue shape) read
+    // as one continuous blob instead of visibly darkening where they meet.
     const group = container.group();
     const motifSlug = slug(opts.motifName || '');
     const fillVar   = `--gjs-composite-motif-${motifSlug}`;
     this._emitStyledAttribute(group.element, 'fill', fillVar, opts.color);
+    this._emitStyledAttribute(group.element, 'stroke', fillVar, opts.color);
     this._emitStyledAttribute(group.element, 'opacity', '--gjs-composite-motif-opacity', String(opts.opacity || 0.3));
     this._addPart(group.element, 'highlight', `highlight-${motifSlug}`);
 
-    for (const bbox of positions) {
-      const rect = group.rect(bbox.x, bbox.y, bbox.width, bbox.height);
-      rect.setAttribute('rx', String(opts.cornerRadius || 8));
+    const doc = group.element.ownerDocument;
+    let clipCounter = 0;
+    const applyClip = (el, clipRect) => {
+      if (!clipRect) return;
+      const id = `gjs-motif-clip-${Date.now().toString(36)}-${clipCounter++}`;
+      const clipPath = doc.createElementNS(SVGNS, 'clipPath');
+      clipPath.setAttribute('id', id);
+      const rect = doc.createElementNS(SVGNS, 'rect');
+      rect.setAttribute('x', clipRect.x); rect.setAttribute('y', clipRect.y);
+      rect.setAttribute('width', clipRect.width); rect.setAttribute('height', clipRect.height);
+      clipPath.appendChild(rect);
+      group.appendChild(clipPath);
+      el.setAttribute('clip-path', `url(#${id})`);
+    };
+
+    for (const item of items) {
+      let el;
+      if (item.kind === 'circle') {
+        el = doc.createElementNS(SVGNS, 'circle');
+        el.setAttribute('cx', item.cx); el.setAttribute('cy', item.cy); el.setAttribute('r', item.r);
+        el.setAttribute('stroke', 'none');
+      } else if (item.kind === 'path') {
+        el = doc.createElementNS(SVGNS, 'path');
+        el.setAttribute('d', item.d);
+        if (item.transform) el.setAttribute('transform', item.transform);
+        el.setAttribute('stroke', 'none');
+      } else if (item.kind === 'rect') {
+        el = doc.createElementNS(SVGNS, 'rect');
+        el.setAttribute('x', item.x); el.setAttribute('y', item.y);
+        el.setAttribute('width', item.width); el.setAttribute('height', item.height);
+        el.setAttribute('rx', String(opts.cornerRadius || 8));
+        el.setAttribute('stroke', 'none');
+      } else if (item.kind === 'neck') {
+        el = doc.createElementNS(SVGNS, 'line');
+        el.setAttribute('x1', item.x1); el.setAttribute('y1', item.y1);
+        el.setAttribute('x2', item.x2); el.setAttribute('y2', item.y2);
+        el.setAttribute('stroke-width', item.width);
+        el.setAttribute('stroke-linecap', 'round');
+      } else {
+        continue;
+      }
+      this._addPart(el, 'highlight', `highlight-${motifSlug}`);
+      applyClip(el, item.clip);
+      group.appendChild(el);
     }
 
     container.sendToBack(group);
@@ -903,33 +1007,91 @@ class CanvasCompositeRendererClass extends CompositeMixin(CanvasRenderer) {
     }
   }
 
-  renderHighlightBackground(container, positions, opts) {
+  highlightShapeFor(container, residue, pos, padding) {
+    const entry = this.symbols && this.symbols[residue.identifier.toLowerCase()];
+    const rawShape = entry && entry.paths && entry.paths[0];
+    if (!rawShape) return null;
+    return iconShapeDescriptor(rawShape, pos, padding);
+  }
+
+  renderHighlightBackground(container, items, opts) {
     const ctx = this.element && this.element.context;
-    if (!ctx || !positions || positions.length === 0) return;
+    if (!ctx || !items || items.length === 0) return;
 
     const r = opts.cornerRadius || 8;
 
     // One subpath per residue/edge inside a single fill() call, so same-colour
-    // overlaps (e.g. either side of a bridged gap) don't visibly darken —
+    // overlaps (e.g. a neck meeting a residue shape) don't visibly darken —
     // nonzero-winding fill paints the union once, not once per subpath.
+    // ('path'-kind items need their own local transform to position icon-space
+    // coordinates, so those are drawn — and clipped, when shared — separately.)
+    const addSimpleShape = (item) => {
+      if (item.kind === 'circle') {
+        ctx.moveTo(item.cx + item.r, item.cy);
+        ctx.arc(item.cx, item.cy, item.r, 0, Math.PI * 2);
+      } else if (item.kind === 'rect') {
+        const { x, y, width: w, height: h } = item;
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      } else if (item.kind === 'neck') {
+        // A thick line as a filled capsule (two round caps), not a stroke —
+        // so it shares this fill() call instead of its own separate blend.
+        const dx = item.x2 - item.x1, dy = item.y2 - item.y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len * item.width / 2, ny = dx / len * item.width / 2;
+        const a1 = Math.atan2(ny, nx), a2 = Math.atan2(-ny, -nx);
+        ctx.moveTo(item.x1 + nx, item.y1 + ny);
+        ctx.lineTo(item.x2 + nx, item.y2 + ny);
+        ctx.arc(item.x2, item.y2, item.width / 2, a1, a2, false);
+        ctx.lineTo(item.x1 - nx, item.y1 - ny);
+        ctx.arc(item.x1, item.y1, item.width / 2, a2, a1, false);
+        ctx.closePath();
+      }
+    };
+
     ctx.save();
     ctx.globalAlpha = opts.opacity || 0.3;
     ctx.fillStyle = opts.color;
     ctx.beginPath();
-    for (const { x, y, width: w, height: h } of positions) {
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      ctx.lineTo(x + r, y + h);
-      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-      ctx.lineTo(x, y + r);
-      ctx.quadraticCurveTo(x, y, x + r, y);
-      ctx.closePath();
+    for (const item of items) {
+      if (item.kind === 'path' || item.clip) continue;
+      addSimpleShape(item);
     }
     ctx.fill();
     ctx.restore();
+
+    for (const item of items) {
+      if (item.kind !== 'path' && !item.clip) continue;
+      ctx.save();
+      if (item.clip) {
+        ctx.beginPath();
+        ctx.rect(item.clip.x, item.clip.y, item.clip.width, item.clip.height);
+        ctx.clip();
+      }
+      ctx.globalAlpha = opts.opacity || 0.3;
+      ctx.fillStyle = opts.color;
+      if (item.kind === 'path') {
+        ctx.translate(item.tx, item.ty);
+        ctx.scale(item.sx, item.sy);
+        ctx.translate(50, 50);
+        ctx.scale(item.padScale, item.padScale);
+        ctx.translate(-50, -50);
+        ctx.fill(new Path2D(item.d));
+      } else {
+        ctx.beginPath();
+        addSimpleShape(item);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   renderResidueBadge(container, position, text, corner, opts) {
