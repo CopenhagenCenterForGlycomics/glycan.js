@@ -847,6 +847,26 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
     // restricting it. Only the rare case of two *different* split points in
     // the same chain can't share one clip, so that one falls back to
     // rendering each split separately.
+    //
+    // This still fills correctly via nonzero winding (consistent winding
+    // direction across circleSubpath/polygonSubpath/capsuleSubpath — see
+    // their comment), but it is NOT a true geometric union: the original
+    // subpaths' edges still exist inside the filled silhouette, so stroking
+    // this path reveals them (e.g. the neck's sides cutting across a
+    // residue's circle instead of stopping at its true boundary). Getting an
+    // actual single outline path — one boundary with no internal edges —
+    // needs real polygon boolean union: flatten the circle to a fine
+    // polygon (the neck can simplify to a plain rectangle, since its round
+    // caps are always hidden inside the shapes they connect anyway), then
+    // either (a) implement a Weiler-Atherton-style boundary walk ourselves
+    // (edge-pair intersections + walking the combined boundary, folded
+    // pairwise along the chain — no new dependency, but real computational
+    // geometry with real correctness risk, needs strong automated checks
+    // since this can't be eyeballed), or (b) pull in a small, well-tested
+    // polygon-clipping library (e.g. martinez-polygon-clipping, polybooljs)
+    // to do the union math — less custom-code risk, at the cost of a new
+    // runtime dependency in the bundle (this project currently ships only
+    // three: debug, es6-tween, esm).
     const distinctClips = [...new Set(items.map(i => i.clip).filter(Boolean))];
 
     if (distinctClips.length <= 1) {
