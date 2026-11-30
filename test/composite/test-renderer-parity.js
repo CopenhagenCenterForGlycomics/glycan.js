@@ -205,6 +205,71 @@ QUnit.test('overlapping chains at a branch point split, not blend, at the shared
     });
 });
 
+// Flattens a `d` built only from M/L/A/Z (everything renderHighlightBackground
+// ever emits) into a point list, approximating each arc with a few samples —
+// just enough to compute a signed area (shoelace) and check its sign.
+function flattenSubpath(d) {
+  const points = [];
+  const re = /([MLAZ])\s*([^MLAZ]*)/g;
+  let m, cur = null;
+  while ((m = re.exec(d))) {
+    const [, cmd, argStr] = m;
+    const nums = (argStr.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+    if (cmd === 'M' || cmd === 'L') {
+      cur = [nums[0], nums[1]];
+      points.push(cur);
+    } else if (cmd === 'A') {
+      const [rx, , , , sweep, ex, ey] = nums;
+      const [sx, sy] = cur;
+      const cx = (sx + ex) / 2, cy = (sy + ey) / 2; // diametrically-opposite endpoints only (our case)
+      const a0 = Math.atan2(sy - cy, sx - cx);
+      const delta = sweep === 1 ? Math.PI : -Math.PI;
+      for (let i = 1; i <= 8; i++) {
+        const a = a0 + delta * (i / 8);
+        points.push([cx + rx * Math.cos(a), cy + rx * Math.sin(a)]);
+      }
+      cur = [ex, ey];
+    }
+  }
+  return points;
+}
+function shoelace(points) {
+  let s = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x1, y1] = points[i], [x2, y2] = points[(i + 1) % points.length];
+    s += x1 * y2 - x2 * y1;
+  }
+  return s;
+}
+
+QUnit.test('merged highlight subpaths all wind the same direction (no winding-cancellation holes)', (assert) => {
+  // Regression for a real bug: circleSubpath/capsuleSubpath wound opposite to
+  // polygonSubpath, so with the default nonzero fill rule, wherever the neck
+  // overlapped a residue's shape the winding numbers cancelled to zero —
+  // a visible hole right where they should have blended seamlessly.
+  const composite = compose([
+    { sequence: 'Gal(b1-4)GlcNAc', weight: 1 },
+  ], { SugarClass: IupacSugar });
+
+  const el = document.createElement('div');
+  const renderer = new SVGCompositeRenderer(el, SugarAwareLayout);
+  renderer.addSugar(composite);
+  return Promise.resolve(renderer.constructor.SYMBOLS)
+    .then(() => renderer.appendSymbols())
+    .then(() => renderer.refresh())
+    .then(() => {
+      const path = el.querySelector('[part~="highlight"] path');
+      assert.ok(path, 'a merged highlight path was rendered');
+      const d = path.getAttribute('d');
+      // One M...Z run per subpath (circle for Gal, polygon for GlcNAc, capsule neck).
+      const subpaths = d.match(/M[^M]*Z/g);
+      assert.ok(subpaths && subpaths.length >= 3, `expected >= 3 subpaths (circle, square, neck), got ${subpaths && subpaths.length}`);
+
+      const signs = subpaths.map(sp => Math.sign(shoelace(flattenSubpath(sp))));
+      assert.ok(signs.every(s => s === signs[0]), `all subpaths wind the same direction (signs: ${signs.join(',')})`);
+    });
+});
+
 QUnit.test('branch label triggers renderResidueBadge with kind=branch-label', (assert) => {
   const composite = compose([
     { sequence: 'Gal(b1-3)GlcNAc', weight: 1 },

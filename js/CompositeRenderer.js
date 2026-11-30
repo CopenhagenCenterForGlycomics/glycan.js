@@ -81,8 +81,17 @@ function absoluteIconShape(rawShape, pos, padding) {
 // two of them) reduces to one of these, so they can all be concatenated
 // into a single <path> `d` (or one Canvas path) and filled once: a true
 // single shape, not same-coloured elements merely overlapping.
+//
+// All three MUST wind the same rotational direction. They're concatenated
+// into one path and filled with the default nonzero rule, which fills
+// wherever the winding count is non-zero — so two overlapping subpaths
+// wound in *opposite* directions cancel out to zero in their overlap
+// (a visible hole) instead of adding up. polygonSubpath's direction comes
+// from however sugars.svg happens to list each shape's points (consistently
+// one way across the icon set, verified rect/triangle/etc. all match), so
+// circleSubpath and capsuleSubpath are built to match that same direction.
 function circleSubpath(cx, cy, r) {
-  return `M ${cx + r},${cy} A ${r},${r} 0 1,0 ${cx - r},${cy} A ${r},${r} 0 1,0 ${cx + r},${cy} Z`;
+  return `M ${cx + r},${cy} A ${r},${r} 0 1,1 ${cx - r},${cy} A ${r},${r} 0 1,1 ${cx + r},${cy} Z`;
 }
 function polygonSubpath(points) {
   return `M ${points.map(p => p.join(',')).join(' L ')} Z`;
@@ -95,9 +104,9 @@ function capsuleSubpath(x1, y1, x2, y2, width) {
   const len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len * width / 2, ny = dx / len * width / 2;
   const r = width / 2;
-  return `M ${x1 + nx},${y1 + ny} L ${x2 + nx},${y2 + ny} `
-    + `A ${r},${r} 0 1,1 ${x2 - nx},${y2 - ny} L ${x1 - nx},${y1 - ny} `
-    + `A ${r},${r} 0 1,1 ${x1 + nx},${y1 + ny} Z`;
+  return `M ${x1 + nx},${y1 + ny} `
+    + `A ${r},${r} 0 1,0 ${x1 - nx},${y1 - ny} L ${x2 - nx},${y2 - ny} `
+    + `A ${r},${r} 0 1,0 ${x2 + nx},${y2 + ny} L ${x1 + nx},${y1 + ny} Z`;
 }
 function subpathFor(item) {
   if (item.kind === 'circle') return circleSubpath(item.cx, item.cy, item.r);
