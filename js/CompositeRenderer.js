@@ -42,6 +42,19 @@ function unionBBox(positions) {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+// renderArcThickness() is shared by sialylation arcs (species 'neuac'/'neugc')
+// and fucosylation wedges (species 'fuc') — each needs its own theme colour
+// variable and its own `part` token, not the sialylation arc's.
+function arcThicknessStyle(species) {
+  if (species === 'fuc') {
+    return { colorVar: '--gjs-composite-wedge-fuc-color', partPrefix: 'wedge' };
+  }
+  if (species === 'neugc') {
+    return { colorVar: '--gjs-composite-arc-neugc-color', partPrefix: 'arc' };
+  }
+  return { colorVar: '--gjs-composite-arc-neuac-color', partPrefix: 'arc' };
+}
+
 function cornerXY(position, corner, offset) {
   const { x, y, width, height } = position;
   const [v, h] = corner.split('-');
@@ -107,6 +120,30 @@ function svgArcPathFraction(cx, cy, r, fraction, sweep) {
   // To fill from the left tip, we draw π→π*(1-fraction) with the OPPOSITE sweep,
   // which traces backward along the same upward curve starting from the left tip.
   return svgArcPath(cx, cy, r, Math.PI, Math.PI * (1 - fraction), 1 - sweep);
+}
+
+function fillFractionTooltip(opts) {
+  const pct = Math.round((opts.fillFraction || 0) * 100);
+  const name = opts.identifier || opts.species || '';
+  const linkageText = (opts.linkage == null || opts.linkage === 'unknown')
+    ? ''
+    : ` (${opts.anomer ? opts.anomer + ', ' : ''}linkage ${opts.linkage})`;
+  return `${name}${linkageText} — ${pct}% filled`;
+}
+
+const WEDGE_DIRECTION_ANGLE = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 };
+
+/**
+ * Pie-slice path: apex at (cx, cy), fanning out to a curved (circular) outer
+ * edge of the given radius, centred on the angle for `direction`.
+ */
+function svgWedgePath(cx, cy, radius, direction, halfAngle) {
+  const centerAngle = WEDGE_DIRECTION_ANGLE[direction] ?? WEDGE_DIRECTION_ANGLE.down;
+  const a1 = centerAngle - halfAngle;
+  const a2 = centerAngle + halfAngle;
+  const x1 = cx + radius * Math.cos(a1), y1 = cy + radius * Math.sin(a1);
+  const x2 = cx + radius * Math.cos(a2), y2 = cy + radius * Math.sin(a2);
+  return `M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${radius.toFixed(1)} ${radius.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`;
 }
 
 function svgSectorPathFraction(cx, cy, r, outerR, innerR, sweep, startAngle = Math.PI, endAngle = 0) {
@@ -253,6 +290,8 @@ export const CompositeMixin = (BaseRenderer) => class extends BaseRenderer {
         arcStart: linkage === 3 ? 5*Math.PI/6 : linkage === 6 ? 1*Math.PI/3 : 0,
         arcLength: Math.PI / 3,
         species: kid.identifier.toLowerCase(),
+        identifier: kid.identifier,
+        anomer: kid.anomer,
         style: this.compositeOptions.arcStyle,
         strokeStyle: (linkage > 0 && linkage <= 100) ? 'solid' : 'dashed',
         strokeWidth: this.theme.arcStrokeWidth,
@@ -275,27 +314,15 @@ export const CompositeMixin = (BaseRenderer) => class extends BaseRenderer {
         : 'down';
       const fillFraction = this._fillFractionFor(kid, residue);
 
-      this.renderArcThickness(container, pos, {
+      this.renderWedge(container, pos, {
         direction,
         fillFraction,
         color: this.theme.wedgeColorFuc,
-        arcStart: linkage === 2 ? 5*Math.PI/6 : linkage === 6 ? 1*Math.PI/3 : 0,
-        arcLength: Math.PI / 3,
-        minThickness: 1,
-        species: kid.identifier.toLowerCase(),
+        identifier: kid.identifier,
+        anomer: kid.anomer,
         style: this.compositeOptions.wedgeStyle,
-        strokeStyle: (linkage > 0 && linkage <= 100) ? 'solid' : 'dashed',
-        strokeWidth: this.theme.arcStrokeWidth,
         linkage: linkage || 'unknown',
       });
-
-      // this.renderWedge(container, pos, {
-      //   direction,
-      //   fillFraction,
-      //   color: this.theme.wedgeColorFuc,
-      //   style: this.compositeOptions.wedgeStyle,
-      //   linkage: linkage || 'unknown',
-      // });
     }
   }
 
@@ -435,6 +462,18 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
     element.setAttribute('part', [...parts].join(' '));
   }
 
+  // Native <title> tooltip (SVG-only; Canvas has no element to attach one to).
+  // Needs pointer-events re-enabled here because setupContainer()
+  // (SVGRenderer.js) sets pointer-events="none" on the whole sugar's group
+  // by default — without this, hover never reaches the element at all.
+  _addTooltip(element, text) {
+    if (!element || !element.ownerDocument || !text) return;
+    element.style.pointerEvents = 'auto';
+    const title = element.ownerDocument.createElementNS(SVGNS, 'title');
+    title.textContent = text;
+    element.appendChild(title);
+  }
+
   _svgPathElement(container, d) {
     let doc;
     if (container.canvas) {
@@ -451,70 +490,6 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
     }
     return path;
   }
-
-  _svgPolygonElement(container, points) {
-    let doc;
-    if (container.canvas) {
-      doc = container.canvas.ownerDocument;
-    } else if (container.element) {
-      doc = container.element.ownerDocument;
-    } else {
-      return null;
-    }
-    const poly = doc.createElementNS(SVGNS, 'polygon');
-    poly.setAttribute('points', points.map(p => p.join(',')).join(' '));
-    if (container.appendChild) {
-      container.appendChild(poly);
-    }
-    return poly;
-  }
-/*
-  renderArc(container, position, opts) {
-    const cx = position.x + position.width / 2;
-    const cy = opts.direction === 'up' ? position.y : position.y + position.height;
-    const r  = position.width * this.theme.arcRadiusFactor;
-    const sweep = opts.direction === 'up' ? 0 : 1;
-    const species = opts.species || 'neuac';
-    const colorVar = species === 'neugc'
-      ? '--gjs-composite-arc-neugc-color'
-      : '--gjs-composite-arc-neuac-color';
-
-    if (opts.style === 'fill') {
-      const outerPath = svgArcPath(cx, cy, r, 0, Math.PI, sweep);
-      const outer = this._svgPathElement(container, outerPath);
-      if (outer) {
-        outer.setAttribute('fill', 'none');
-        this._emitStyledAttribute(outer, 'stroke', colorVar, opts.color);
-        outer.style.strokeOpacity = '0.2';
-        this._emitStyledAttribute(outer, 'strokeWidth', '--gjs-composite-arc-stroke-width', (opts.strokeWidth || 3) + 'px');
-        this._addPart(outer, 'arc', `arc-${opts.linkage}`, `arc-${species}`);
-      }
-
-      const fillEnd = Math.PI * opts.fillFraction;
-      const filledPath = svgArcPath(cx, cy, r, 0, fillEnd, sweep);
-      const filled = this._svgPathElement(container, filledPath);
-      if (filled) {
-        filled.setAttribute('fill', 'none');
-        this._emitStyledAttribute(filled, 'stroke', colorVar, opts.color);
-        this._emitStyledAttribute(filled, 'strokeWidth', '--gjs-composite-arc-stroke-width', (opts.strokeWidth || 3) + 'px');
-        if (opts.strokeStyle === 'dashed') {
-          filled.setAttribute('stroke-dasharray', this.theme.arcUnknownLinkageDash);
-        }
-        this._addPart(filled, 'arc', `arc-${opts.linkage}`, `arc-${species}`);
-      }
-    } else {
-      const fullPath = svgArcPath(cx, cy, r, 0, Math.PI, sweep);
-      const arc = this._svgPathElement(container, fullPath);
-      if (arc) {
-        arc.setAttribute('fill', 'none');
-        this._emitStyledAttribute(arc, 'stroke', colorVar, opts.color);
-        const thickness = this.theme.arcMinThickness + (this.theme.arcMaxThickness - this.theme.arcMinThickness) * opts.fillFraction;
-        this._emitStyledAttribute(arc, 'strokeWidth', '--gjs-composite-arc-stroke-width', thickness + 'px');
-        this._addPart(arc, 'arc', `arc-${opts.linkage}`, `arc-${species}`);
-      }
-    }
-  }
-*/
 
   renderArc(container, position, opts) {
     const cx        = position.x + position.width / 2;
@@ -569,16 +544,19 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
     const endAngle   = toInternal(arcStart + arcLength);  // add = clockwise
     const sweep      = 1;                      // always 1; ySign in pt() handles up/down flipping
 
-    const species  = opts.species || 'neuac';
-    const colorVar = species === 'neugc'
-      ? '--gjs-composite-arc-neugc-color'
-      : '--gjs-composite-arc-neuac-color';
+    const species = opts.species || 'neuac';
+    const { colorVar, partPrefix } = arcThicknessStyle(species);
+    const partTokens = partPrefix === 'wedge'
+      ? ['wedge', `wedge-${opts.linkage}`]
+      : ['arc', `arc-${opts.linkage}`, `arc-${species}`];
 
     const minT = opts.minThickness ?? this.theme.arcMinThickness;
     const maxT = opts.maxThickness ?? this.theme.arcMaxThickness;
 
     const wedgeOuter = r + maxT / 2;
     const wedgeInner = r - minT / 2;
+
+    const tooltipText = fillFractionTooltip(opts);
 
     const ghostPath = svgSectorPathFraction(cx, cy, r, wedgeOuter, wedgeInner, sweep, startAngle, endAngle);
     const ghost = this._svgPathElement(container, ghostPath);
@@ -587,7 +565,8 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
       ghost.setAttribute('stroke', 'black');
       ghost.setAttribute('stroke-width', '0.5');
       ghost.style.opacity = '0.15';
-      this._addPart(ghost, 'arc', `arc-${opts.linkage}`, `arc-${species}`);
+      this._addPart(ghost, ...partTokens);
+      this._addTooltip(ghost, tooltipText);
     }
 
     if (opts.fillFraction > 0) {
@@ -597,77 +576,39 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
       if (filled) {
         this._emitStyledAttribute(filled, 'fill', colorVar, opts.color);
         filled.setAttribute('stroke', 'none');
-        this._addPart(filled, 'arc', `arc-${opts.linkage}`, `arc-${species}`);
+        this._addPart(filled, ...partTokens);
+        this._addTooltip(filled, tooltipText);
       }
     }
   }
 
-  // renderArcThickness(container, position, opts) {
-  //   const cx      = position.x + position.width / 2;
-  //   const cy      = opts.direction === 'up' ? position.y + position.height / 2 : position.y - position.height;
-  //   const r       = position.width * this.theme.arcRadiusFactor;
-  //   const startAngle = opts.direction == 'right' ? Math.PI/3 : 0;
-  //   const endAngle = startAngle - 2*Math.PI/3;
-  //   const sweep   = 1;//opts.direction === 'up' ? 0 : 1;
-  //   const species = opts.species || 'neuac';
-  //   const colorVar = species === 'neugc'
-  //     ? '--gjs-composite-arc-neugc-color'
-  //     : '--gjs-composite-arc-neuac-color';
-
-  //   const minT = opts.minThickness ?? this.theme.arcMinThickness;
-  //   const maxT = opts.maxThickness ?? this.theme.arcMaxThickness;
-
-  //   // Ghost: full semicircle at min thickness, faint
-  //   const wedgeOuter = r + maxT / 2;
-  //   const wedgeInner = r - minT / 2;
-  //   const ghostPath  = svgSectorPathFraction(cx, cy, r, wedgeOuter, wedgeInner, sweep, startAngle, endAngle);
-  //   const ghost = this._svgPathElement(container, ghostPath);
-  //   if (ghost) {
-  //     this._emitStyledAttribute(ghost, 'fill', colorVar, opts.color);
-  //     ghost.setAttribute('stroke', 'black');
-  //     ghost.setAttribute('stroke-width', '0.5');
-  //     ghost.style.opacity = '0.15';
-  //     this._addPart(ghost, 'arc', `arc-${opts.linkage}`, `arc-${species}`);
-  //   }
-
-  //   if (opts.fillFraction > 0) {
-  //     // Full semicircle, but thickness proportional to fillFraction
-  //     const outerR  = wedgeInner + ( wedgeOuter - wedgeInner ) * opts.fillFraction;
-  //     const innerR = wedgeInner;
-  //     console.log(innerR,outerR);
-  //     const filledPath = svgSectorPathFraction(cx, cy, r, outerR, innerR, sweep, startAngle, endAngle);
-  //     const filled = this._svgPathElement(container, filledPath);
-  //     if (filled) {
-  //       this._emitStyledAttribute(filled, 'fill', colorVar, opts.color);
-  //       filled.setAttribute('stroke', 'none');
-  //       this._addPart(filled, 'arc', `arc-${opts.linkage}`, `arc-${species}`);
-  //     }
-  //   }
-  // }
-
   renderWedge(container, position, opts) {
-    const cx   = position.x + position.width / 2;
-    const cy   = position.y + position.height / 2;
-    const half = position.width * this.theme.wedgeHalfWidthFactor;
-    const len  = position.width * this.theme.wedgeLengthFactor *
-      (opts.style === 'fill' ? opts.fillFraction : 1);
+    const cx = position.x + position.width / 2;
+    const cy = position.y + position.height / 2;
+    const r  = position.width * this.theme.wedgeLengthFactor;
+    const halfAngle = (this.theme.wedgeAngleWidth || Math.PI / 6) / 2;
+    const tooltipText = fillFractionTooltip(opts);
 
-    let pts;
-    switch (opts.direction) {
-      case 'up':    pts = [[cx, cy - len], [cx - half, cy], [cx + half, cy]]; break;
-      case 'down':  pts = [[cx, cy + len], [cx - half, cy], [cx + half, cy]]; break;
-      case 'left':  pts = [[cx - len, cy], [cx, cy - half], [cx, cy + half]]; break;
-      case 'right': pts = [[cx + len, cy], [cx, cy - half], [cx, cy + half]]; break;
-      default:      pts = [[cx, cy + len], [cx - half, cy], [cx + half, cy]];
+    // Ghost: full-size outline, so you can see how much of the wedge is filled in.
+    const ghost = this._svgPathElement(container, svgWedgePath(cx, cy, r, opts.direction, halfAngle));
+    if (ghost) {
+      this._emitStyledAttribute(ghost, 'fill', '--gjs-composite-wedge-fuc-color', opts.color);
+      ghost.style.fillOpacity = '0.15';
+      ghost.setAttribute('stroke', 'black');
+      ghost.setAttribute('stroke-width', '0.5');
+      this._addPart(ghost, 'wedge', `wedge-${opts.linkage}`);
+      this._addTooltip(ghost, tooltipText);
     }
 
-    const poly = this._svgPolygonElement(container, pts);
-    if (poly) {
-      this._emitStyledAttribute(poly, 'fill', '--gjs-composite-wedge-fuc-color', opts.color);
-      if (opts.style === 'thickness') {
-        poly.style.fillOpacity = String(this.theme.wedgeMinOpacity + (1 - this.theme.wedgeMinOpacity) * opts.fillFraction);
+    if (opts.fillFraction > 0) {
+      const filledPath = svgWedgePath(cx, cy, r * opts.fillFraction, opts.direction, halfAngle);
+      const filled = this._svgPathElement(container, filledPath);
+      if (filled) {
+        this._emitStyledAttribute(filled, 'fill', '--gjs-composite-wedge-fuc-color', opts.color);
+        filled.setAttribute('stroke', 'none');
+        this._addPart(filled, 'wedge', `wedge-${opts.linkage}`);
+        this._addTooltip(filled, tooltipText);
       }
-      this._addPart(poly, 'wedge', `wedge-${opts.linkage}`);
     }
   }
 
@@ -781,35 +722,90 @@ class CanvasCompositeRendererClass extends CompositeMixin(CanvasRenderer) {
     }
   }
 
+  renderArcThickness(container, position, opts) {
+    const ctx = this.element && this.element.context;
+    if (!ctx) return;
+
+    const cx = position.x + position.width / 2;
+    const cy = position.y + 0.5 * position.height;
+    const r  = position.width * this.theme.arcRadiusFactor;
+
+    const toInternal = (a) => Math.PI / 2 - a;
+    const arcStart  = opts.arcStart  ?? Math.PI;
+    const arcLength = opts.arcLength ?? Math.PI;
+    const startAngle = toInternal(arcStart);
+    const endAngle   = toInternal(arcStart + arcLength);  // < startAngle (add = clockwise, see svgSectorPathFraction)
+
+    const minT = opts.minThickness ?? this.theme.arcMinThickness;
+    const maxT = opts.maxThickness ?? this.theme.arcMaxThickness;
+
+    const wedgeOuter = r + maxT / 2;
+    const wedgeInner = r - minT / 2;
+
+    // Canvas' y axis points down like SVG's, and startAngle > endAngle here,
+    // so the short way round from start to end is the decreasing-angle (anticlockwise=true) direction.
+    const sector = (outerR, innerR) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, startAngle, endAngle, true);
+      ctx.arc(cx, cy, innerR, endAngle, startAngle, false);
+      ctx.closePath();
+    };
+
+    ctx.save();
+    ctx.fillStyle = opts.color;
+    ctx.strokeStyle = 'black';
+    ctx.lineWidth = 0.5;
+    ctx.globalAlpha = 0.15;
+    sector(wedgeOuter, wedgeInner);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    if (opts.fillFraction > 0) {
+      const outerR = wedgeInner + (wedgeOuter - wedgeInner) * opts.fillFraction;
+      ctx.save();
+      ctx.fillStyle = opts.color;
+      sector(outerR, wedgeInner);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   renderWedge(container, position, opts) {
     const ctx = this.element && this.element.context;
     if (!ctx) return;
 
-    const cx   = position.x + position.width / 2;
-    const cy   = position.y + position.height / 2;
-    const half = position.width * this.theme.wedgeHalfWidthFactor;
-    const len  = position.width * this.theme.wedgeLengthFactor *
-      (opts.style === 'fill' ? opts.fillFraction : 1);
+    const cx = position.x + position.width / 2;
+    const cy = position.y + position.height / 2;
+    const r  = position.width * this.theme.wedgeLengthFactor;
+    const halfAngle = (this.theme.wedgeAngleWidth || Math.PI / 6) / 2;
+    const centerAngle = WEDGE_DIRECTION_ANGLE[opts.direction] ?? WEDGE_DIRECTION_ANGLE.down;
 
-    let pts;
-    switch (opts.direction) {
-      case 'up':    pts = [[cx, cy - len], [cx - half, cy], [cx + half, cy]]; break;
-      case 'down':  pts = [[cx, cy + len], [cx - half, cy], [cx + half, cy]]; break;
-      case 'left':  pts = [[cx - len, cy], [cx, cy - half], [cx, cy + half]]; break;
-      case 'right': pts = [[cx + len, cy], [cx, cy - half], [cx, cy + half]]; break;
-      default:      pts = [[cx, cy + len], [cx - half, cy], [cx + half, cy]];
-    }
+    const pieSlice = (radius) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, centerAngle - halfAngle, centerAngle + halfAngle, false);
+      ctx.closePath();
+    };
 
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-    ctx.closePath();
+    // Ghost: full-size outline, so you can see how much of the wedge is filled in.
+    ctx.save();
     ctx.fillStyle = opts.color;
-    if (opts.style === 'thickness') {
-      ctx.globalAlpha = this.theme.wedgeMinOpacity + (1 - this.theme.wedgeMinOpacity) * opts.fillFraction;
-    }
+    ctx.globalAlpha = 0.15;
+    ctx.strokeStyle = 'black';
+    ctx.lineWidth = 0.5;
+    pieSlice(r);
     ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.stroke();
+    ctx.restore();
+
+    if (opts.fillFraction > 0) {
+      ctx.save();
+      ctx.fillStyle = opts.color;
+      pieSlice(r * opts.fillFraction);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   renderHighlightBackground(container, positions, opts) {

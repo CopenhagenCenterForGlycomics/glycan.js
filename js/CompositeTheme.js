@@ -29,8 +29,7 @@ export const DEFAULT_THEME = Object.freeze({
 
   wedgeColorFuc:        '#e74c3c',
   wedgeLengthFactor:    0.5,
-  wedgeHalfWidthFactor: 0.3,
-  wedgeMinOpacity:      0.3,
+  wedgeAngleWidth:      Math.PI / 6,
 
   branchLabelColor:      '#222',
   branchLabelFontFamily: 'sans-serif',

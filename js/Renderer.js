@@ -528,6 +528,8 @@ class Renderer {
 
   renderArc(container, position, opts) {}
 
+  renderArcThickness(container, position, opts) {}
+
   renderWedge(container, position, opts) {}
 
   renderHighlightBackground(container, positions, opts) {}

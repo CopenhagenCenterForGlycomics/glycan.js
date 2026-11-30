@@ -20,6 +20,10 @@ function recordingMixin(BaseClass) {
       this.primitiveCalls.push({ method: 'renderArc', fillFraction: opts.fillFraction, direction: opts.direction, species: opts.species });
       super.renderArc(container, position, opts);
     }
+    renderArcThickness(container, position, opts) {
+      this.primitiveCalls.push({ method: 'renderArcThickness', fillFraction: opts.fillFraction, direction: opts.direction, species: opts.species });
+      super.renderArcThickness(container, position, opts);
+    }
     renderWedge(container, position, opts) {
       this.primitiveCalls.push({ method: 'renderWedge', fillFraction: opts.fillFraction, direction: opts.direction });
       super.renderWedge(container, position, opts);
@@ -60,7 +64,7 @@ QUnit.test('SVGCompositeRenderer calls setResidueFill for each non-suppressed re
   });
 });
 
-QUnit.test('collapsed NeuAc triggers renderArc, not setResidueFill', (assert) => {
+QUnit.test('collapsed NeuAc triggers renderArcThickness, not setResidueFill', (assert) => {
   const composite = compose([
     { sequence: 'NeuAc(a2-3)Gal(b1-4)GlcNAc', weight: 1 },
   ], { SugarClass: IupacSugar });
@@ -71,7 +75,7 @@ QUnit.test('collapsed NeuAc triggers renderArc, not setResidueFill', (assert) =>
   });
   renderer.addSugar(composite);
   return renderer.refresh().then(() => {
-    const arcCalls  = renderer.primitiveCalls.filter(c => c.method === 'renderArc');
+    const arcCalls  = renderer.primitiveCalls.filter(c => c.method === 'renderArcThickness');
     const fillCalls = renderer.primitiveCalls.filter(c => c.method === 'setResidueFill');
     assert.ok(arcCalls.length >= 1, 'arc rendered for NeuAc');
     // NeuAc itself is suppressed — fill should not be called for it
@@ -92,10 +96,53 @@ QUnit.test('explicit sialylation: no arc, NeuAc gets fill', (assert) => {
   });
   renderer.addSugar(composite);
   return renderer.refresh().then(() => {
-    const arcCalls  = renderer.primitiveCalls.filter(c => c.method === 'renderArc');
+    const arcCalls  = renderer.primitiveCalls.filter(c => c.method === 'renderArcThickness');
     const fillCalls = renderer.primitiveCalls.filter(c => c.method === 'setResidueFill');
     assert.equal(arcCalls.length, 0, 'no arc in explicit mode');
     assert.ok(fillCalls.length >= 3, 'fill called for all 3 residues');
+  });
+});
+
+QUnit.test('collapsed Fuc triggers renderWedge, not renderArcThickness', (assert) => {
+  const composite = compose([
+    { sequence: 'Gal(b1-4)[Fuc(a1-3)]GlcNAc', weight: 1 },
+  ], { SugarClass: IupacSugar });
+
+  const el = document.createElement('div');
+  const renderer = new RecordingSVGRenderer(el, SugarAwareLayout, {
+    fucosylation: 'collapsed',
+  });
+  renderer.addSugar(composite);
+  return renderer.refresh().then(() => {
+    const wedgeCalls = renderer.primitiveCalls.filter(c => c.method === 'renderWedge');
+    const arcCalls   = renderer.primitiveCalls.filter(c => c.method === 'renderArcThickness');
+    assert.ok(wedgeCalls.length >= 1, 'wedge rendered for Fuc');
+    assert.equal(wedgeCalls[0].direction, 'left', 'Fuc(a1-3) wedge points left');
+    assert.equal(arcCalls.length, 0, 'fucosylation does not use the sialylation arc primitive');
+  });
+});
+
+QUnit.test('arc and wedge expose a <title> tooltip with the fill percentage', (assert) => {
+  const composite = compose([
+    { sequence: 'NeuAc(a2-3)Gal(b1-4)[Fuc(a1-3)]GlcNAc', weight: 1 },
+  ], { SugarClass: IupacSugar });
+
+  const el = document.createElement('div');
+  const renderer = new SVGCompositeRenderer(el, SugarAwareLayout);
+  renderer.addSugar(composite);
+  return renderer.refresh().then(() => {
+    const arcTitle   = el.querySelector('[part~="arc"] title');
+    const wedgeTitle = el.querySelector('[part~="wedge"] title');
+    assert.ok(arcTitle, 'arc has a tooltip');
+    assert.ok(/100% filled/.test(arcTitle.textContent), `arc tooltip reports the percentage (${arcTitle.textContent})`);
+    assert.ok(wedgeTitle, 'wedge has a tooltip');
+    assert.ok(/100% filled/.test(wedgeTitle.textContent), `wedge tooltip reports the percentage (${wedgeTitle.textContent})`);
+
+    // setupContainer() (SVGRenderer.js) sets pointer-events="none" on the whole
+    // sugar group by default — tooltip-bearing elements must opt back in, or
+    // hover (native title and our own pointer-event tooltip) never fires at all.
+    assert.equal(arcTitle.parentElement.style.pointerEvents, 'auto', 'arc re-enables pointer-events');
+    assert.equal(wedgeTitle.parentElement.style.pointerEvents, 'auto', 'wedge re-enables pointer-events');
   });
 });
 

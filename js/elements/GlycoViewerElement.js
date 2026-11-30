@@ -210,7 +210,13 @@ export class GlycoViewerElement extends HTMLElement {
 
     const refreshP = renderer.refresh();
 
-    renderer.scaleToFit();
+    try {
+      renderer.scaleToFit();
+    } catch (_) {
+      // scaleToFit() reads the rendered SVG's getBBox(), which some minimal
+      // SVG environments (e.g. jsdom) don't implement. It's cosmetic viewBox
+      // autosizing, so skip it rather than fail the whole render.
+    }
 
     Promise.all([refreshP]).then(() => {
       if (this._renderer !== renderer) return; // superseded by a later render
