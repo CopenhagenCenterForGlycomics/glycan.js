@@ -16,7 +16,6 @@ export const DEFAULT_THEME = Object.freeze({
     'Keratan repeat':       '#fbbf24',
   },
   motifOpacity:        0.3,
-  motifCornerRadius:   8,
   motifPadding:        10,
   // Thickness of the "neck" connecting adjacent highlighted residues in a
   // chain, as a fraction of a residue's own width.

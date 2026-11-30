@@ -32,17 +32,31 @@ function resolveColormap(colormap, value, range) {
   }
 }
 
-// A padded shape descriptor hugging the residue's *actual* icon outline,
-// positioned in the same scaled coordinates as its layout position. `rawShape`
-// is one entry extracted from the residue's own sugars.svg <symbol> — a
-// circle ({cx, cy, r}) or anything else (rect/polygon/polyline/path), which
-// all reduce to an SVG path `d` string in the icon's native 0-100 viewBox —
-// so this needs no per-identifier lookup table and stays correct if the
-// icon set ever changes. Padding grows the shape outward by roughly
-// `padding` real pixels, applied as a uniform scale around the icon's own
-// centre (50,50 in icon space) rather than per-vertex, so it doesn't
-// distort asymmetric shapes (e.g. a triangle) unevenly.
-function iconShapeDescriptor(rawShape, pos, padding) {
+// Every sugars.svg shape other than <circle> (rect/polygon/polyline, and the
+// triangle/diamond <path>s) is built from dead-straight lines, never curves —
+// so its `d`/`points` is always just coordinate pairs in order, regardless of
+// the M/L/Z command letters around them. Good enough to turn back into a
+// plain point list for this codebase's actual icon set.
+function pointsFromD(d) {
+  const nums = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+  const points = [];
+  for (let i = 0; i + 1 < nums.length; i += 2) points.push([nums[i], nums[i + 1]]);
+  return points;
+}
+
+// A padded shape, in absolute layout coordinates, hugging the residue's
+// *actual* icon outline. `rawShape` is one entry extracted from the
+// residue's own sugars.svg <symbol> — a circle ({cx, cy, r}) or anything
+// else (reduced to points via pointsFromD) — so this needs no
+// per-identifier lookup table and stays correct if the icon set ever
+// changes. Padding grows the shape outward by roughly `padding` real pixels,
+// applied as a uniform scale around the icon's own centre (50,50 in icon
+// space) rather than per-vertex, so it doesn't distort asymmetric shapes
+// (e.g. a triangle) unevenly. Returning absolute, already-padded geometry
+// (rather than icon-space points plus a transform) is what lets every
+// residue's shape and the "neck" bridging it to its neighbour merge into
+// one combined path later, instead of needing their own elements.
+function absoluteIconShape(rawShape, pos, padding) {
   const sx = pos.width / 100, sy = pos.height / 100; // icon space -> layout space
   const padIconSpace = padding / Math.max(sx, sy);
 
@@ -56,16 +70,40 @@ function iconShapeDescriptor(rawShape, pos, padding) {
   }
 
   const padScale = 1 + padIconSpace / 50;
-  return {
-    kind: 'path',
-    d: rawShape.d,
-    // translate+scale into layout space, then grow `padScale`x around the
-    // icon's own centre (50,50) before that happens — as both an SVG
-    // transform string and its raw components, for backends (Canvas) that
-    // apply the same mapping via their own transform calls instead.
-    transform: `translate(${pos.x},${pos.y}) scale(${sx},${sy}) translate(50,50) scale(${padScale}) translate(-50,-50)`,
-    tx: pos.x, ty: pos.y, sx, sy, padScale,
-  };
+  const points = pointsFromD(rawShape.d).map(([px, py]) => [
+    pos.x + (50 + (px - 50) * padScale) * sx,
+    pos.y + (50 + (py - 50) * padScale) * sy,
+  ]);
+  return { kind: 'polygon', points };
+}
+
+// Subpath builders — every item (a residue's shape, or the "neck" bridging
+// two of them) reduces to one of these, so they can all be concatenated
+// into a single <path> `d` (or one Canvas path) and filled once: a true
+// single shape, not same-coloured elements merely overlapping.
+function circleSubpath(cx, cy, r) {
+  return `M ${cx + r},${cy} A ${r},${r} 0 1,0 ${cx - r},${cy} A ${r},${r} 0 1,0 ${cx + r},${cy} Z`;
+}
+function polygonSubpath(points) {
+  return `M ${points.map(p => p.join(',')).join(' L ')} Z`;
+}
+// A thick line as a filled capsule (two straight sides + two round caps),
+// not a stroke — so the "neck" is a real filled shape like everything else,
+// not an SVG/Canvas stroke effect bolted on beside them.
+function capsuleSubpath(x1, y1, x2, y2, width) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len * width / 2, ny = dx / len * width / 2;
+  const r = width / 2;
+  return `M ${x1 + nx},${y1 + ny} L ${x2 + nx},${y2 + ny} `
+    + `A ${r},${r} 0 1,1 ${x2 - nx},${y2 - ny} L ${x1 - nx},${y1 - ny} `
+    + `A ${r},${r} 0 1,1 ${x1 + nx},${y1 + ny} Z`;
+}
+function subpathFor(item) {
+  if (item.kind === 'circle') return circleSubpath(item.cx, item.cy, item.r);
+  if (item.kind === 'polygon') return polygonSubpath(item.points);
+  if (item.kind === 'neck') return capsuleSubpath(item.x1, item.y1, item.x2, item.y2, item.width);
+  return null;
 }
 
 // renderArcThickness() is shared by sialylation arcs (species 'neuac'/'neugc')
@@ -452,9 +490,13 @@ export const CompositeMixin = (BaseRenderer) => class extends BaseRenderer {
 
     const shapeFor = (res, motif, pos) => {
       const shape = this.highlightShapeFor(container, res, pos, padding) || {
-        kind: 'rect',
-        x: pos.x - padding, y: pos.y - padding,
-        width: pos.width + padding * 2, height: pos.height + padding * 2,
+        kind: 'polygon',
+        points: [
+          [pos.x - padding, pos.y - padding],
+          [pos.x + pos.width + padding, pos.y - padding],
+          [pos.x + pos.width + padding, pos.y + pos.height + padding],
+          [pos.x - padding, pos.y + pos.height + padding],
+        ],
       };
       const clipMap = clipByResidue.get(res);
       if (clipMap && clipMap.has(motif)) shape.clip = clipMap.get(motif);
@@ -501,7 +543,6 @@ export const CompositeMixin = (BaseRenderer) => class extends BaseRenderer {
       this.renderHighlightBackground(container, items, {
         color,
         opacity: this.theme.motifOpacity,
-        cornerRadius: this.theme.motifCornerRadius,
         motifName: motif.name,
       });
     }
@@ -760,28 +801,22 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
     if (!symbol) return null;
     const [rawShape] = extractShapes(symbol);
     if (!rawShape) return null;
-    return iconShapeDescriptor(rawShape, pos, padding);
+    return absoluteIconShape(rawShape, pos, padding);
   }
 
   renderHighlightBackground(container, items, opts) {
     if (!items || items.length === 0 || !container.group) return;
 
-    // Each item (a residue's own shape, or a "neck" bridging two adjacent
-    // ones) is its own element, grouped under a single opacity — so same-
-    // colour shapes that overlap (e.g. a neck meeting a residue shape) read
-    // as one continuous blob instead of visibly darkening where they meet.
     const group = container.group();
     const motifSlug = slug(opts.motifName || '');
     const fillVar   = `--gjs-composite-motif-${motifSlug}`;
     this._emitStyledAttribute(group.element, 'fill', fillVar, opts.color);
-    this._emitStyledAttribute(group.element, 'stroke', fillVar, opts.color);
     this._emitStyledAttribute(group.element, 'opacity', '--gjs-composite-motif-opacity', String(opts.opacity || 0.3));
     this._addPart(group.element, 'highlight', `highlight-${motifSlug}`);
 
     const doc = group.element.ownerDocument;
     let clipCounter = 0;
     const applyClip = (el, clipRect) => {
-      if (!clipRect) return;
       const id = `gjs-motif-clip-${Date.now().toString(36)}-${clipCounter++}`;
       const clipPath = doc.createElementNS(SVGNS, 'clipPath');
       clipPath.setAttribute('id', id);
@@ -793,35 +828,48 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
       el.setAttribute('clip-path', `url(#${id})`);
     };
 
-    for (const item of items) {
-      let el;
-      if (item.kind === 'circle') {
-        el = doc.createElementNS(SVGNS, 'circle');
-        el.setAttribute('cx', item.cx); el.setAttribute('cy', item.cy); el.setAttribute('r', item.r);
-        el.setAttribute('stroke', 'none');
-      } else if (item.kind === 'path') {
-        el = doc.createElementNS(SVGNS, 'path');
-        el.setAttribute('d', item.d);
-        if (item.transform) el.setAttribute('transform', item.transform);
-        el.setAttribute('stroke', 'none');
-      } else if (item.kind === 'rect') {
-        el = doc.createElementNS(SVGNS, 'rect');
-        el.setAttribute('x', item.x); el.setAttribute('y', item.y);
-        el.setAttribute('width', item.width); el.setAttribute('height', item.height);
-        el.setAttribute('rx', String(opts.cornerRadius || 8));
-        el.setAttribute('stroke', 'none');
-      } else if (item.kind === 'neck') {
-        el = doc.createElementNS(SVGNS, 'line');
-        el.setAttribute('x1', item.x1); el.setAttribute('y1', item.y1);
-        el.setAttribute('x2', item.x2); el.setAttribute('y2', item.y2);
-        el.setAttribute('stroke-width', item.width);
-        el.setAttribute('stroke-linecap', 'round');
-      } else {
-        continue;
+    // Everything — every residue's shape and every neck — merges into ONE
+    // <path>: a true single shape, not same-coloured elements merely
+    // overlapping (which, at less than full opacity, would visibly darken
+    // wherever two pieces meet). A chain with a shared, split residue still
+    // only needs ONE clip-path for the whole merged shape: each clip region
+    // is a half-plane hugely oversized beyond that one residue, so it
+    // already contains the rest of this motif's own chain without
+    // restricting it. Only the rare case of two *different* split points in
+    // the same chain can't share one clip, so that one falls back to
+    // rendering each split separately.
+    const distinctClips = [...new Set(items.map(i => i.clip).filter(Boolean))];
+
+    if (distinctClips.length <= 1) {
+      const d = items.map(subpathFor).filter(Boolean).join(' ');
+      if (d) {
+        const el = doc.createElementNS(SVGNS, 'path');
+        el.setAttribute('d', d);
+        this._addPart(el, 'highlight', `highlight-${motifSlug}`);
+        if (distinctClips.length === 1) applyClip(el, distinctClips[0]);
+        group.appendChild(el);
       }
-      this._addPart(el, 'highlight', `highlight-${motifSlug}`);
-      applyClip(el, item.clip);
-      group.appendChild(el);
+    } else {
+      const mainSubpaths = [];
+      for (const item of items) {
+        const d = subpathFor(item);
+        if (!d) continue;
+        if (item.clip) {
+          const el = doc.createElementNS(SVGNS, 'path');
+          el.setAttribute('d', d);
+          this._addPart(el, 'highlight', `highlight-${motifSlug}`);
+          applyClip(el, item.clip);
+          group.appendChild(el);
+        } else {
+          mainSubpaths.push(d);
+        }
+      }
+      if (mainSubpaths.length > 0) {
+        const el = doc.createElementNS(SVGNS, 'path');
+        el.setAttribute('d', mainSubpaths.join(' '));
+        this._addPart(el, 'highlight', `highlight-${motifSlug}`);
+        group.appendChild(el);
+      }
     }
 
     container.sendToBack(group);
@@ -1011,86 +1059,64 @@ class CanvasCompositeRendererClass extends CompositeMixin(CanvasRenderer) {
     const entry = this.symbols && this.symbols[residue.identifier.toLowerCase()];
     const rawShape = entry && entry.paths && entry.paths[0];
     if (!rawShape) return null;
-    return iconShapeDescriptor(rawShape, pos, padding);
+    return absoluteIconShape(rawShape, pos, padding);
   }
 
   renderHighlightBackground(container, items, opts) {
     const ctx = this.element && this.element.context;
     if (!ctx || !items || items.length === 0) return;
 
-    const r = opts.cornerRadius || 8;
-
-    // One subpath per residue/edge inside a single fill() call, so same-colour
-    // overlaps (e.g. a neck meeting a residue shape) don't visibly darken —
-    // nonzero-winding fill paints the union once, not once per subpath.
-    // ('path'-kind items need their own local transform to position icon-space
-    // coordinates, so those are drawn — and clipped, when shared — separately.)
-    const addSimpleShape = (item) => {
-      if (item.kind === 'circle') {
-        ctx.moveTo(item.cx + item.r, item.cy);
-        ctx.arc(item.cx, item.cy, item.r, 0, Math.PI * 2);
-      } else if (item.kind === 'rect') {
-        const { x, y, width: w, height: h } = item;
-        ctx.moveTo(x + r, y);
-        ctx.lineTo(x + w - r, y);
-        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-        ctx.lineTo(x + w, y + h - r);
-        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-        ctx.lineTo(x + r, y + h);
-        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-        ctx.lineTo(x, y + r);
-        ctx.quadraticCurveTo(x, y, x + r, y);
-        ctx.closePath();
-      } else if (item.kind === 'neck') {
-        // A thick line as a filled capsule (two round caps), not a stroke —
-        // so it shares this fill() call instead of its own separate blend.
-        const dx = item.x2 - item.x1, dy = item.y2 - item.y1;
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len * item.width / 2, ny = dx / len * item.width / 2;
-        const a1 = Math.atan2(ny, nx), a2 = Math.atan2(-ny, -nx);
-        ctx.moveTo(item.x1 + nx, item.y1 + ny);
-        ctx.lineTo(item.x2 + nx, item.y2 + ny);
-        ctx.arc(item.x2, item.y2, item.width / 2, a1, a2, false);
-        ctx.lineTo(item.x1 - nx, item.y1 - ny);
-        ctx.arc(item.x1, item.y1, item.width / 2, a2, a1, false);
-        ctx.closePath();
-      }
-    };
-
-    ctx.save();
-    ctx.globalAlpha = opts.opacity || 0.3;
-    ctx.fillStyle = opts.color;
-    ctx.beginPath();
-    for (const item of items) {
-      if (item.kind === 'path' || item.clip) continue;
-      addSimpleShape(item);
-    }
-    ctx.fill();
-    ctx.restore();
-
-    for (const item of items) {
-      if (item.kind !== 'path' && !item.clip) continue;
+    // Every item (a residue's shape, or a neck bridging two of them) is a
+    // Path2D built from the same subpath builders as the SVG backend.
+    // Everything merges into ONE Path2D and ONE fill() call: a true single
+    // shape, not same-coloured shapes merely overlapping (which, at less
+    // than full opacity, would visibly darken wherever two pieces meet). A
+    // chain with a shared, split residue still only needs ONE clip for the
+    // whole merged shape: each clip region is a half-plane hugely oversized
+    // beyond that one residue, so it already contains the rest of this
+    // motif's own chain without restricting it. Only the rare case of two
+    // *different* split points in the same chain can't share one clip, so
+    // that one falls back to clipping each split separately.
+    const fillPath = (path) => {
       ctx.save();
-      if (item.clip) {
-        ctx.beginPath();
-        ctx.rect(item.clip.x, item.clip.y, item.clip.width, item.clip.height);
-        ctx.clip();
-      }
       ctx.globalAlpha = opts.opacity || 0.3;
       ctx.fillStyle = opts.color;
-      if (item.kind === 'path') {
-        ctx.translate(item.tx, item.ty);
-        ctx.scale(item.sx, item.sy);
-        ctx.translate(50, 50);
-        ctx.scale(item.padScale, item.padScale);
-        ctx.translate(-50, -50);
-        ctx.fill(new Path2D(item.d));
-      } else {
-        ctx.beginPath();
-        addSimpleShape(item);
-        ctx.fill();
-      }
+      ctx.fill(path);
       ctx.restore();
+    };
+    const pathFor = (subset) => {
+      const path = new Path2D();
+      for (const item of subset) {
+        const d = subpathFor(item);
+        if (d) path.addPath(new Path2D(d));
+      }
+      return path;
+    };
+
+    const distinctClips = [...new Set(items.map(i => i.clip).filter(Boolean))];
+
+    if (distinctClips.length <= 1) {
+      const clip = distinctClips[0];
+      if (clip) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(clip.x, clip.y, clip.width, clip.height);
+        ctx.clip();
+        fillPath(pathFor(items));
+        ctx.restore();
+      } else {
+        fillPath(pathFor(items));
+      }
+    } else {
+      fillPath(pathFor(items.filter(i => !i.clip)));
+      for (const clip of distinctClips) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(clip.x, clip.y, clip.width, clip.height);
+        ctx.clip();
+        fillPath(pathFor(items.filter(i => i.clip === clip)));
+        ctx.restore();
+      }
     }
   }
 

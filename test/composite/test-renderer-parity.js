@@ -182,13 +182,13 @@ QUnit.test('overlapping chains at a branch point split, not blend, at the shared
       // real square outline, clipped to its half), and its own Gal's icon
       // shape (a circle, unclipped) — not one box spanning the whole
       // structure. Both the square (from sugars.svg's <rect>) and any
-      // non-circle icon (diamond/triangle/etc.) reduce to 'path' + a raw `d`
-      // — only a residue with no resolvable icon falls back to a plain rect.
+      // non-circle icon (diamond/triangle/etc.) reduce to 'polygon' + points
+      // — only a residue with no resolvable icon falls back to a plain box.
       assert.equal(type1.positions.length, 3);
       assert.equal(type2.positions.length, 3);
 
-      const glcnac1 = type1.positions.find(i => i.kind === 'path');
-      const glcnac2 = type2.positions.find(i => i.kind === 'path');
+      const glcnac1 = type1.positions.find(i => i.kind === 'polygon');
+      const glcnac2 = type2.positions.find(i => i.kind === 'polygon');
       const gal1 = type1.positions.find(i => i.kind === 'circle');
       const gal2 = type2.positions.find(i => i.kind === 'circle');
       assert.ok(glcnac1 && glcnac2, 'GlcNAc (HexNAc) hugs its real square outline');
