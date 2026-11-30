@@ -71,8 +71,28 @@ const IDENTIFIER_TO_GLYCOCT = {
   [MONOSACCHARIDE.IdoA]:   { backbone: 'a-lido-HEX-1:5',                     substituents: [],                               anomeric_pos: 1 },
 };
 
+// An unknown anomer ('x-' in GlycoCT) reads as IUPAC's unknown anomer 'u'.
+// The residue table is keyed by the a/b forms, so look it up through either.
+function identifier_for(key) {
+    if (BACKBONE_TO_IDENTIFIER[key]) {
+        return BACKBONE_TO_IDENTIFIER[key];
+    }
+    if (key.startsWith('x-')) {
+        const rest = key.slice(1);
+        return BACKBONE_TO_IDENTIFIER[`b${rest}`] ?? BACKBONE_TO_IDENTIFIER[`a${rest}`];
+    }
+    return undefined;
+}
+
+const anomer_for = descriptor => (descriptor[0] === 'x' ? 'u' : descriptor[0]);
+
 // ---------------------------------------------------------------------------
 // Internal text parser — no `this` dependency
+//
+// Only the RES and LIN sections are read. Anything else (UND, REP, ALT, ...)
+// or a line that can't be read (e.g. alternative positions such as
+// "(3|4+1)") throws rather than being skipped: skipping it would silently
+// drop residues and return a different, smaller structure.
 // ---------------------------------------------------------------------------
 function parse_glycoct_text(text) {
   const lines    = text.trim().split('\n').map(l => l.trim()).filter(Boolean);
@@ -83,10 +103,13 @@ function parse_glycoct_text(text) {
   for (const line of lines) {
     if (line === 'RES') { section = 'RES'; continue; }
     if (line === 'LIN') { section = 'LIN'; continue; }
+    if (/^[A-Z]{3,}$/.test(line)) {
+      throw new Error(`[glycoct] Unsupported section "${line}"`);
+    }
 
     if (section === 'RES') {
       const m = line.match(/^(\d+)(b|s):(.+)$/);
-      if (!m) continue;
+      if (!m) throw new Error(`[glycoct] Unsupported residue "${line}"`);
       const [, idStr, type, descriptor] = m;
       residues.set(Number(idStr), {
         type: type === 'b' ? 'backbone' : 'substituent',
@@ -95,7 +118,7 @@ function parse_glycoct_text(text) {
     } else if (section === 'LIN') {
       // {id}:{fromId}{fromEnd}({fromPos}+{toPos}){toId}{toType}
       const m = line.match(/^(\d+):(\d+)([do])\((-?\d+|\?)\+(-?\d+|\?)\)(\d+)([dno])$/);
-      if (!m) continue;
+      if (!m) throw new Error(`[glycoct] Unsupported linkage "${line}"`);
       const [, , fromIdStr, fromEnd, fromPosStr, toPosStr, toIdStr, toType] = m;
       linkages.push({
         fromId:  Number(fromIdStr),
@@ -148,7 +171,7 @@ function build_sequence(text) {
     const info   = substByBackbone.get(id) ?? { normal: [], sulfates: [] };
     const substs = info.normal.slice().sort();
     const key    = substs.length > 0 ? `${res.descriptor}+${substs.join('+')}` : res.descriptor;
-    const identifier = BACKBONE_TO_IDENTIFIER[key];
+    const identifier = identifier_for(key);
     if (!identifier) {
       throw new Error(`[glycoct] Unknown descriptor: "${key}"`);
     }
@@ -195,7 +218,7 @@ function build_sequence(text) {
     child.parent_linkage = lnk.toPos;
 
     // Anomer from first character of the child's backbone descriptor
-    child.anomer = residues.get(lnk.toId).descriptor[0];
+    child.anomer = anomer_for(residues.get(lnk.toId).descriptor);
   }
 }
 
@@ -234,7 +257,9 @@ function write_sequence() {
 
     // Use the node's actual anomer for non-root residues; fall back to the
     // table default (used for the reducing-end root which has no parent).
-    const anomer   = node.parent ? (node.anomer || def.backbone[0]) : def.backbone[0];
+    // An unknown anomer ('u' or '?') is written as GlycoCT's 'x'.
+    let anomer   = node.parent ? (node.anomer || def.backbone[0]) : def.backbone[0];
+    if (anomer === 'u' || anomer === '?') anomer = 'x';
     const backbone = def.backbone.replace(/^[a-z]/, anomer);
     resLines.push(`${bId}b:${backbone}`);
 

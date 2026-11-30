@@ -101,3 +101,46 @@ QUnit.test('multi-block GlycoCT uses first block', function(assert) {
   assert.ok(seq.includes('Gal(b1-4)') && seq.includes('Fuc(a1-3)') && !seq.includes('NeuAc'),
     'First block (Lewis X) parsed, not sialylated glycan');
 });
+
+const LACNAC = (galAnomer, link) => `RES
+1b:b-dglc-HEX-1:5
+2s:n-acetyl
+3b:${galAnomer}-dgal-HEX-1:5
+LIN
+1:1d(2+1)2n
+2:1o(${link}+1)3d`;
+
+QUnit.test('an unknown anomer (x) reads as u and writes back as x', function(assert) {
+  const sugar = readGlycoCT(LACNAC('x', '4'));
+  assert.equal(sugar.sequence, 'Gal(u1-4)GlcNAc', 'x anomer read as u');
+  assert.ok(writeGlycoCT(sugar).includes('x-dgal-HEX-1:5'), 'u anomer written as x');
+});
+
+QUnit.test('an unknown position (-1) reads as unknown', function(assert) {
+  assert.equal(readGlycoCT(LACNAC('b', '-1')).sequence, 'Gal(b1-?)GlcNAc');
+});
+
+QUnit.test('alternative positions throw instead of dropping the residue', function(assert) {
+  assert.throws(() => readGlycoCT(LACNAC('b', '3|4')), /Unsupported linkage/);
+});
+
+QUnit.test('sections other than RES and LIN throw', function(assert) {
+  const withRep = `RES
+1b:b-dglc-HEX-1:5
+2r:r1
+LIN
+1:1o(4+1)2n
+REP
+REP1:3o(4+1)3d=-1--1
+RES
+3b:b-dgal-HEX-1:5`;
+  assert.throws(() => readGlycoCT(withRep), /Unsupported (section|residue)/);
+  const withUnd = `${LACNAC('b', '4')}
+UND
+UND1:100.0:100.0
+ParentIDs:1|3
+SubtreeLinkageID1:o(-1+1)d
+RES
+4b:a-lgal-HEX-1:5|6:d`;
+  assert.throws(() => readGlycoCT(withUnd), /Unsupported section "UND"/);
+});
