@@ -6,6 +6,7 @@ import { compose } from '../../js/Compositor';
 import { CompositeMixin, SVGCompositeRenderer } from '../../js/CompositeRenderer';
 import SVGRenderer from '../../js/SVGRenderer';
 import Renderer from '../../js/Renderer';
+import { segmentIntersection } from '../../js/PolygonUnion';
 
 class IupacSugar extends Iupac(Sugar) {}
 
@@ -242,11 +243,27 @@ function shoelace(points) {
   return s;
 }
 
-QUnit.test('merged highlight subpaths all wind the same direction (no winding-cancellation holes)', (assert) => {
+function isSimplePolygon(points) {
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const a1 = points[i], a2 = points[(i + 1) % n];
+    for (let j = i + 1; j < n; j++) {
+      if (j === i || (j + 1) % n === i) continue; // adjacent edges share a vertex, not a crossing
+      if (segmentIntersection(a1, a2, points[j], points[(j + 1) % n])) return false;
+    }
+  }
+  return true;
+}
+
+QUnit.test('overlapping shapes merge into one true union outline, no internal edges', (assert) => {
   // Regression for a real bug: circleSubpath/capsuleSubpath wound opposite to
   // polygonSubpath, so with the default nonzero fill rule, wherever the neck
-  // overlapped a residue's shape the winding numbers cancelled to zero —
-  // a visible hole right where they should have blended seamlessly.
+  // overlapped a residue's shape the winding numbers cancelled to zero — a
+  // visible hole right where they should have blended seamlessly. Fixed the
+  // winding, then went further: PolygonUnion.js computes the true geometric
+  // union, so the rendered highlight is a single outline with no leftover
+  // internal edges at all (visible if you stroke it), not just a
+  // hole-free *fill*.
   const composite = compose([
     { sequence: 'Gal(b1-4)GlcNAc', weight: 1 },
   ], { SugarClass: IupacSugar });
@@ -261,12 +278,17 @@ QUnit.test('merged highlight subpaths all wind the same direction (no winding-ca
       const path = el.querySelector('[part~="highlight"] path');
       assert.ok(path, 'a merged highlight path was rendered');
       const d = path.getAttribute('d');
-      // One M...Z run per subpath (circle for Gal, polygon for GlcNAc, capsule neck).
-      const subpaths = d.match(/M[^M]*Z/g);
-      assert.ok(subpaths && subpaths.length >= 3, `expected >= 3 subpaths (circle, square, neck), got ${subpaths && subpaths.length}`);
 
-      const signs = subpaths.map(sp => Math.sign(shoelace(flattenSubpath(sp))));
-      assert.ok(signs.every(s => s === signs[0]), `all subpaths wind the same direction (signs: ${signs.join(',')})`);
+      const subpaths = d.match(/M[^M]*Z/g);
+      assert.equal(subpaths && subpaths.length, 1, `circle (Gal), square (GlcNAc) and neck merge into exactly one outline (got ${subpaths && subpaths.length})`);
+
+      const points = flattenSubpath(subpaths[0]);
+      assert.ok(points.length >= 3, 'the outline has real geometry');
+      assert.ok(isSimplePolygon(points), 'the merged outline is a simple polygon (no self-intersections left over from the original subpath edges)');
+      // A bowtie/self-crossing mistake in the walk would tend to produce a
+      // much smaller (partially cancelling) signed area than the true union.
+      const area = Math.abs(shoelace(points)) / 2;
+      assert.ok(area > 10000, `merged area is plausible for a two-residue chain plus neck, not a collapsed/cancelled shape (got ${area.toFixed(0)})`);
     });
 });
 

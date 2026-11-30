@@ -2,6 +2,7 @@
 import SVGRenderer from './SVGRenderer.js';
 import CanvasRenderer from './CanvasRenderer.js';
 import extractShapes from './Hatching/extractShapes.js';
+import { circleToPolygon, signedArea, unionAll } from './PolygonUnion.js';
 import { DEFAULT_THEME, slug } from './CompositeTheme.js';
 import {
   WEIGHT, SATURATION, LOG2FC, PVALUE,
@@ -113,6 +114,47 @@ function subpathFor(item) {
   if (item.kind === 'polygon') return polygonSubpath(item.points);
   if (item.kind === 'neck') return capsuleSubpath(item.x1, item.y1, item.x2, item.y2, item.width);
   return null;
+}
+
+// A flat point-polygon for the same item, for PolygonUnion.js's true boolean
+// union (as opposed to subpathFor's "just fill correctly" subpaths above).
+// The neck simplifies to a plain rectangle with no rounded caps: those caps
+// are centred on, and narrower than, the shape they connect to (half the
+// neck's width is always less than a residue's own radius), so they're
+// always entirely hidden inside that shape anyway — the union doesn't need
+// them, and leaving them out means no arc-flattening for the neck at all.
+function polygonForItem(item) {
+  if (item.kind === 'circle') return circleToPolygon(item.cx, item.cy, item.r);
+  if (item.kind === 'polygon') return item.points;
+  if (item.kind === 'neck') {
+    const dx = item.x2 - item.x1, dy = item.y2 - item.y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len * item.width / 2, ny = dx / len * item.width / 2;
+    return [
+      [item.x1 + nx, item.y1 + ny], [item.x1 - nx, item.y1 - ny],
+      [item.x2 - nx, item.y2 - ny], [item.x2 + nx, item.y2 + ny],
+    ];
+  }
+  return null;
+}
+
+// Attempts a true geometric union of `items` (see the big comment at this
+// module's one call site, renderHighlightBackground): returns an array of
+// simple polygons — one per disconnected piece, ideally just one for a
+// connected chain — or null if anything looks off (degenerate/zero-area
+// piece), so the caller can fall back to the always-correct-for-fill,
+// sometimes-seamed-when-stroked subpath concatenation instead.
+function tryUnionOutline(items) {
+  const polys = items.map(polygonForItem).filter(Boolean);
+  if (polys.length === 0) return null;
+  let merged;
+  try {
+    merged = unionAll(polys);
+  } catch (e) {
+    return null;
+  }
+  if (merged.some(p => !p || p.length < 3 || Math.abs(signedArea(p)) < 1e-6)) return null;
+  return merged;
 }
 
 // renderArcThickness() is shared by sialylation arcs (species 'neuac'/'neugc')
@@ -852,30 +894,40 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
     // direction across circleSubpath/polygonSubpath/capsuleSubpath — see
     // their comment), but it is NOT a true geometric union: the original
     // subpaths' edges still exist inside the filled silhouette, so stroking
-    // this path reveals them (e.g. the neck's sides cutting across a
-    // residue's circle instead of stopping at its true boundary). Getting an
-    // actual single outline path — one boundary with no internal edges —
-    // needs real polygon boolean union: flatten the circle to a fine
-    // polygon (the neck can simplify to a plain rectangle, since its round
-    // caps are always hidden inside the shapes they connect anyway), then
-    // either (a) implement a Weiler-Atherton-style boundary walk ourselves
-    // (edge-pair intersections + walking the combined boundary, folded
-    // pairwise along the chain — no new dependency, but real computational
-    // geometry with real correctness risk, needs strong automated checks
-    // since this can't be eyeballed), or (b) pull in a small, well-tested
-    // polygon-clipping library (e.g. martinez-polygon-clipping, polybooljs)
-    // to do the union math — less custom-code risk, at the cost of a new
-    // runtime dependency in the bundle (this project currently ships only
-    // three: debug, es6-tween, esm).
+    // it reveals them (e.g. the neck's sides cutting across a residue's
+    // circle instead of stopping at its true boundary). PolygonUnion.js's
+    // Weiler-Atherton-style boundary walk is tried first (below) to get an
+    // actual single outline with no internal edges; this subpath
+    // concatenation is the fallback for whatever that can't fully resolve
+    // (items.length === 1, a disconnected group, or the rare case this
+    // module's "fail closed on anything degenerate" policy declines to
+    // guess at), so it's still always correct for *fill*, just not always a
+    // single clean outline.
     const distinctClips = [...new Set(items.map(i => i.clip).filter(Boolean))];
 
+    const renderPolygon = (points, clip) => {
+      const el = doc.createElementNS(SVGNS, 'path');
+      el.setAttribute('d', polygonSubpath(points));
+      this._addPart(el, 'highlight', `highlight-${motifSlug}`);
+      if (clip) applyClip(el, clip);
+      group.appendChild(el);
+    };
+
     if (distinctClips.length <= 1) {
+      const clip = distinctClips[0];
+      const outline = tryUnionOutline(items);
+      if (outline) {
+        for (const piece of outline) renderPolygon(piece, clip);
+        container.sendToBack(group);
+        return;
+      }
+
       const d = items.map(subpathFor).filter(Boolean).join(' ');
       if (d) {
         const el = doc.createElementNS(SVGNS, 'path');
         el.setAttribute('d', d);
         this._addPart(el, 'highlight', `highlight-${motifSlug}`);
-        if (distinctClips.length === 1) applyClip(el, distinctClips[0]);
+        if (clip) applyClip(el, clip);
         group.appendChild(el);
       }
     } else {
@@ -1106,6 +1158,12 @@ class CanvasCompositeRendererClass extends CompositeMixin(CanvasRenderer) {
     // motif's own chain without restricting it. Only the rare case of two
     // *different* split points in the same chain can't share one clip, so
     // that one falls back to clipping each split separately.
+    //
+    // That still fills correctly (nonzero winding, same subpath builders as
+    // SVG), but isn't a true geometric union — PolygonUnion.js's
+    // Weiler-Atherton-style boundary walk is tried first (below) for an
+    // actual single outline with no internal edges; this Path2D
+    // concatenation is the fallback for whatever it can't fully resolve.
     const fillPath = (path) => {
       ctx.save();
       ctx.globalAlpha = opts.opacity || 0.3;
@@ -1121,20 +1179,27 @@ class CanvasCompositeRendererClass extends CompositeMixin(CanvasRenderer) {
       }
       return path;
     };
+    const fillPolygon = (points) => fillPath(new Path2D(polygonSubpath(points)));
 
     const distinctClips = [...new Set(items.map(i => i.clip).filter(Boolean))];
 
     if (distinctClips.length <= 1) {
       const clip = distinctClips[0];
-      if (clip) {
+      const outline = tryUnionOutline(items);
+      const paintClipped = (draw) => {
+        if (!clip) { draw(); return; }
         ctx.save();
         ctx.beginPath();
         ctx.rect(clip.x, clip.y, clip.width, clip.height);
         ctx.clip();
-        fillPath(pathFor(items));
+        draw();
         ctx.restore();
+      };
+
+      if (outline) {
+        paintClipped(() => { for (const piece of outline) fillPolygon(piece); });
       } else {
-        fillPath(pathFor(items));
+        paintClipped(() => fillPath(pathFor(items)));
       }
     } else {
       fillPath(pathFor(items.filter(i => !i.clip)));
