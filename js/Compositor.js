@@ -291,9 +291,27 @@ export class Compositor {
 
       for (const match of matches) {
         const residues = match.composition().map(tr => tr.original || tr);
+
+        // A match entirely covered by higher-priority motif(s) already
+        // processed is a redundant/subsumed classification of the same
+        // physical residues (e.g. Polylactosamine fully contains the Type 2
+        // chain pair within it) — skip it outright rather than tag nothing.
+        // A match that's only *partially* covered shares just a boundary
+        // residue with a different chain (e.g. a branch point where a Type 1
+        // and a Type 2 chain diverge) — tag every residue in it, so that
+        // shared residue legitimately carries both motifs.
+        const fullySubsumed = residues.every(res => {
+          const existing = res.getTag(HIGHLIGHT);
+          return existing && existing.length > 0;
+        });
+        if (fullySubsumed) continue;
+
         for (const res of residues) {
-          if (!res.getTag(HIGHLIGHT)) {
-            res.setTag(HIGHLIGHT, motif);
+          const existing = res.getTag(HIGHLIGHT);
+          if (existing) {
+            if (!existing.includes(motif)) res.setTag(HIGHLIGHT, [...existing, motif]);
+          } else {
+            res.setTag(HIGHLIGHT, [motif]);
           }
         }
       }

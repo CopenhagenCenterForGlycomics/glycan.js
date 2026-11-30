@@ -29,7 +29,7 @@ function recordingMixin(BaseClass) {
       super.renderWedge(container, position, opts);
     }
     renderHighlightBackground(container, positions, opts) {
-      this.primitiveCalls.push({ method: 'renderHighlightBackground', motifName: opts.motifName });
+      this.primitiveCalls.push({ method: 'renderHighlightBackground', motifName: opts.motifName, positions });
       super.renderHighlightBackground(container, positions, opts);
     }
     renderResidueBadge(container, position, text, corner, opts) {
@@ -158,6 +158,33 @@ QUnit.test('motif highlight triggers renderHighlightBackground', (assert) => {
     const bgCalls = renderer.primitiveCalls.filter(c => c.method === 'renderHighlightBackground');
     assert.ok(bgCalls.length >= 1, 'highlight background rendered for Type 2 chain');
     assert.equal(bgCalls[0].motifName, 'Type 2 chain');
+  });
+});
+
+QUnit.test('overlapping chains at a branch point split, not blend, at the shared residue', (assert) => {
+  const composite = compose([
+    { sequence: 'Gal(b1-3)[Gal(b1-4)]GlcNAc', weight: 1 },
+  ], { SugarClass: IupacSugar });
+
+  const el = document.createElement('div');
+  const renderer = new RecordingSVGRenderer(el, SugarAwareLayout);
+  renderer.addSugar(composite);
+  return renderer.refresh().then(() => {
+    const bgCalls = renderer.primitiveCalls.filter(c => c.method === 'renderHighlightBackground');
+    const type1 = bgCalls.find(c => c.motifName === 'Type 1 chain');
+    const type2 = bgCalls.find(c => c.motifName === 'Type 2 chain');
+    assert.ok(type1 && type2, 'both chains get their own highlight call');
+
+    // Each chain draws a single rect hugging just its own two residues (not
+    // one box spanning the whole structure) — the shared GlcNAc contributes
+    // only its own half to each.
+    assert.equal(type1.positions.length, 1);
+    assert.equal(type2.positions.length, 1);
+
+    const [r1] = type1.positions, [r2] = type2.positions;
+    const overlapX = Math.min(r1.x + r1.width, r2.x + r2.width) - Math.max(r1.x, r2.x);
+    const padding = 2 * 4; // motifPadding on each side of the split seam
+    assert.ok(overlapX <= padding + 1, `rects only touch at the padded seam, not across the whole shared residue (overlap ${overlapX})`);
   });
 });
 

@@ -326,37 +326,127 @@ export const CompositeMixin = (BaseRenderer) => class extends BaseRenderer {
     }
   }
 
+  // Highlights are drawn per adjacent (parent, child) pair within a motif's own
+  // chain ("edges"), not as one box over the whole chain's bounding area — so
+  // the shading hugs the actual residues and the path they form, bends
+  // included, instead of a loose rectangle with empty corners. A residue that
+  // belongs to more than one motif (e.g. a branch point shared by an
+  // overlapping Type 1 and Type 2 chain) is split in half along the two
+  // chains' edges, instead of one motif silently claiming the whole residue.
   _renderHighlights(container, sugar, SCALE = 100) {
-    const byMotif = new Map();
-
-    for (const res of sugar.composition()) {
-      const motif = res.getTag(HIGHLIGHT);
-      if (!motif) continue;
+    const positionOf = (res) => {
       const rawPos = this.getResiduePosition(res);
-      if (!rawPos) continue;
-      const pos = {
+      if (!rawPos) return null;
+      return {
         x:      rawPos.x * SCALE,
         y:      rawPos.y * SCALE,
         width:  rawPos.width * SCALE,
         height: rawPos.height * SCALE,
       };
+    };
 
-      if (!byMotif.has(motif)) byMotif.set(motif, []);
-      byMotif.get(motif).push({ res, pos });
+    const residuesByMotif = new Map(); // motif -> Set<residue>
+    for (const res of sugar.composition()) {
+      const motifs = res.getTag(HIGHLIGHT);
+      if (!motifs || motifs.length === 0) continue;
+      for (const motif of motifs) {
+        if (!residuesByMotif.has(motif)) residuesByMotif.set(motif, new Set());
+        residuesByMotif.get(motif).add(res);
+      }
     }
 
-    for (const [motif, entries] of byMotif) {
-      const positions = entries.map(e => e.pos);
-      const padding = this.theme.motifPadding || 4;
-      const padded = positions.map(p => ({
-        x: p.x - padding, y: p.y - padding,
-        width: p.width + padding * 2, height: p.height + padding * 2,
-      }));
+    // At a residue shared between motifs, a motif's "neighbour" there is
+    // whichever adjacent residue (parent or child) also carries that motif —
+    // i.e. the direction its chain actually continues in from this point.
+    const neighborsOf = (res, motif) => {
+      const out = [];
+      if (res.parent && (res.parent.getTag(HIGHLIGHT) || []).includes(motif)) out.push(res.parent);
+      for (const child of res.children) {
+        if ((child.getTag(HIGHLIGHT) || []).includes(motif)) out.push(child);
+      }
+      return out;
+    };
+
+    // Precompute how to split every shared residue's own box, once per
+    // residue, from *all* the motifs meeting there at once — not from one
+    // motif's single edge considered in isolation, which (e.g. when every
+    // sibling sits mostly above its parent) can pick the wrong axis and have
+    // two motifs' "halves" mostly overlap instead of sitting side by side.
+    const halvesByResidue = new Map(); // residue -> Map(motif -> rect)
+    for (const res of sugar.composition()) {
+      const motifs = res.getTag(HIGHLIGHT);
+      if (!motifs || motifs.length < 2) continue;
+      const pos = positionOf(res);
+      if (!pos) continue;
+      const cx = pos.x + pos.width / 2, cy = pos.y + pos.height / 2;
+
+      const perMotif = motifs.map(motif => {
+        const neighbors = neighborsOf(res, motif).map(positionOf).filter(Boolean);
+        if (neighbors.length === 0) return { motif, dx: 0, dy: 0 };
+        const nx = neighbors.reduce((a, p) => a + p.x + p.width / 2, 0) / neighbors.length;
+        const ny = neighbors.reduce((a, p) => a + p.y + p.height / 2, 0) / neighbors.length;
+        return { motif, dx: nx - cx, dy: ny - cy };
+      });
+
+      const spread = (arr) => Math.max(...arr) - Math.min(...arr);
+      const axis = spread(perMotif.map(e => e.dx)) >= spread(perMotif.map(e => e.dy)) ? 'x' : 'y';
+      perMotif.sort((a, b) => axis === 'x' ? a.dx - b.dx : a.dy - b.dy);
+
+      const n = perMotif.length;
+      const slice = new Map();
+      perMotif.forEach(({ motif }, i) => {
+        slice.set(motif, axis === 'x'
+          ? { x: pos.x + i * (pos.width / n),  y: pos.y, width: pos.width / n, height: pos.height }
+          : { x: pos.x, y: pos.y + i * (pos.height / n), width: pos.width, height: pos.height / n });
+      });
+      halvesByResidue.set(res, slice);
+    }
+
+    const rectFor = (res, motif, pos) => {
+      const slice = halvesByResidue.get(res);
+      return (slice && slice.get(motif)) || pos;
+    };
+
+    const padding = this.theme.motifPadding || 4;
+    const pad = (p) => ({
+      x: p.x - padding, y: p.y - padding,
+      width: p.width + padding * 2, height: p.height + padding * 2,
+    });
+
+    for (const [motif, resSet] of residuesByMotif) {
+      const rects = [];
+      const hasEdge = new Set();
+
+      for (const res of resSet) {
+        const parent = res.parent;
+        if (!parent || !resSet.has(parent)) continue;
+        const resPos = positionOf(res), parentPos = positionOf(parent);
+        if (!resPos || !parentPos) continue;
+
+        hasEdge.add(res);
+        hasEdge.add(parent);
+        rects.push(pad(unionBBox([
+          rectFor(res, motif, resPos),
+          rectFor(parent, motif, parentPos),
+        ])));
+      }
+
+      // Residues with no same-motif neighbour (isolated single-residue
+      // motifs) still get their own hugging rect, full-size.
+      for (const res of resSet) {
+        if (hasEdge.has(res)) continue;
+        const pos = positionOf(res);
+        if (pos) rects.push(pad(rectFor(res, motif, pos)));
+      }
+
+      if (rects.length === 0) continue;
+
+      const anyResidue = resSet.values().next().value;
       const color = (this.compositeOptions.motifColorFn
-        ? this.compositeOptions.motifColorFn(motif.name, entries[0].res)
+        ? this.compositeOptions.motifColorFn(motif.name, anyResidue)
         : null) || (this.theme.motifColors && this.theme.motifColors[motif.name]) || motif.color || '#eee';
 
-      this.renderHighlightBackground(container, padded, {
+      this.renderHighlightBackground(container, rects, {
         color,
         opacity: this.theme.motifOpacity,
         cornerRadius: this.theme.motifCornerRadius,
@@ -613,19 +703,24 @@ class SVGCompositeRendererClass extends CompositeMixin(SVGRenderer) {
   }
 
   renderHighlightBackground(container, positions, opts) {
-    const bbox = unionBBox(positions);
-    const rect = container.rect
-      ? container.rect(bbox.x, bbox.y, bbox.width, bbox.height)
-      : null;
-    if (!rect) return;
+    if (!positions || positions.length === 0 || !container.group) return;
 
-    rect.setAttribute('rx', String(opts.cornerRadius || 8));
+    // One rect per residue/edge, grouped under a single opacity — so same-
+    // colour rects that overlap (e.g. either side of a bridged gap) read as
+    // one continuous shape instead of visibly darkening where they overlap.
+    const group = container.group();
     const motifSlug = slug(opts.motifName || '');
     const fillVar   = `--gjs-composite-motif-${motifSlug}`;
-    this._emitStyledAttribute(rect, 'fill', fillVar, opts.color);
-    this._emitStyledAttribute(rect, 'fillOpacity', '--gjs-composite-motif-opacity', String(opts.opacity || 0.3));
-    this._addPart(rect, 'highlight', `highlight-${motifSlug}`);
-    container.sendToBack(rect);
+    this._emitStyledAttribute(group.element, 'fill', fillVar, opts.color);
+    this._emitStyledAttribute(group.element, 'opacity', '--gjs-composite-motif-opacity', String(opts.opacity || 0.3));
+    this._addPart(group.element, 'highlight', `highlight-${motifSlug}`);
+
+    for (const bbox of positions) {
+      const rect = group.rect(bbox.x, bbox.y, bbox.width, bbox.height);
+      rect.setAttribute('rx', String(opts.cornerRadius || 8));
+    }
+
+    container.sendToBack(group);
   }
 
   renderResidueBadge(container, position, text, corner, opts) {
@@ -810,26 +905,29 @@ class CanvasCompositeRendererClass extends CompositeMixin(CanvasRenderer) {
 
   renderHighlightBackground(container, positions, opts) {
     const ctx = this.element && this.element.context;
-    if (!ctx) return;
+    if (!ctx || !positions || positions.length === 0) return;
 
-    const bbox = unionBBox(positions);
     const r = opts.cornerRadius || 8;
-    const { x, y, width: w, height: h } = bbox;
 
+    // One subpath per residue/edge inside a single fill() call, so same-colour
+    // overlaps (e.g. either side of a bridged gap) don't visibly darken —
+    // nonzero-winding fill paints the union once, not once per subpath.
     ctx.save();
     ctx.globalAlpha = opts.opacity || 0.3;
     ctx.fillStyle = opts.color;
     ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
+    for (const { x, y, width: w, height: h } of positions) {
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
     ctx.fill();
     ctx.restore();
   }
