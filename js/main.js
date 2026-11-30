@@ -47,8 +47,3 @@ export {
   COUNT, WEIGHT, SOURCES, SATURATION, LOG2FC, PVALUE,
   STATS_PER_SOURCE, BRANCH, CORE_FUCOSE, HIGHLIGHT,
 } from './Composite.js';
-export {
-  CompositeMixin, SVGCompositeRenderer, CanvasCompositeRenderer,
-} from './CompositeRenderer.js';
-export { DEFAULT_THEME, slug } from './CompositeTheme.js';
-export { GlycoViewerElement } from './elements/GlycoViewerElement.js';

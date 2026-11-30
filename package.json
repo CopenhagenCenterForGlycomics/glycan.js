@@ -40,7 +40,14 @@
     "./canvascanvas": "./js/CanvasCanvas.js",
     "./renderers/hatching": "./js/Hatching/HatchingSVGRenderer.js",
     "./renderers/hatching/canvas": "./js/Hatching/HatchingSVGCanvas.js",
-    "./renderers/hatching/textures": "./js/Hatching/hatchingTextures.js"
+    "./renderers/hatching/textures": "./js/Hatching/hatchingTextures.js",
+    "./renderers/hatching/extract-shapes": "./js/Hatching/extractShapes.js",
+    "./renderer": "./js/Renderer.js",
+    "./svgrenderer": "./js/SVGRenderer.js",
+    "./canvasrenderer": "./js/CanvasRenderer.js",
+    "./composite": "./js/Composite.js",
+    "./compositor": "./js/Compositor.js",
+    "./polygon-union": "./js/PolygonUnion.js"
   },
   "dependencies": {
     "debug": "^4.4.1",
@@ -76,7 +83,6 @@
     "server": "python ./scripts/simplehttpserver",
     "start": "./node_modules/webpack-dev-server/bin/webpack-dev-server.js",
     "lint": "./node_modules/.bin/eslint test/**/*.js js/*.js --fix",
-    "build-glycoviewer": "node_modules/.bin/esbuild js/elements/GlycoViewerElement.js --bundle --format=esm --outfile=dist/glyco-viewer-element.js --loader:.svg=text",
     "validate": "npm ls"
   },
   "browserify": {

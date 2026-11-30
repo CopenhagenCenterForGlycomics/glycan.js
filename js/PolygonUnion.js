@@ -1,10 +1,10 @@
 'use strict';
 
 // Weiler-Atherton-style boundary walk for the union of simple polygons.
-// Pure geometry, no rendering concerns — used by CompositeRenderer.js to
+// Pure geometry, no rendering concerns — used by sviewer's glycoviewer/CompositeRenderer.js to
 // turn a chain's separate icon shapes + necks into one true outline, rather
 // than several subpaths that merely fill without gaps (see the big comment
-// in CompositeRenderer.js#renderHighlightBackground for why that's not the
+// in sviewer's glycoviewer/CompositeRenderer.js#renderHighlightBackground for why that's not the
 // same thing: the original edges still exist inside the silhouette, so
 // stroking it reveals them).
 //
@@ -19,7 +19,7 @@
 const EPS = 1e-7;
 
 function circleToPolygon(cx, cy, r, sides = 48) {
-  // Matches circleSubpath's winding (CompositeRenderer.js): sweep=1,1, i.e.
+  // Matches circleSubpath's winding (sviewer's glycoviewer/CompositeRenderer.js): sweep=1,1, i.e.
   // increasing angle — same direction as polygonSubpath's point order, so a
   // flattened circle can be unioned with our other shapes consistently.
   const points = [];
