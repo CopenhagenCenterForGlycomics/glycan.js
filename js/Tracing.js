@@ -143,12 +143,18 @@ let trace_sugar = function(ResultClass,search,search_root,template,comparator) {
 
       log.info('Attachment point is a wrapped residue with identifier',search_parent.identifier);
 
-      let search_kids = wanted_linkage == 0 ? search_parent.children : search_parent.child_linkages.get(wanted_linkage);
+      // A child at an unknown position (0) may be the one at any position:
+      // offer it too, and let the comparator decide.
+      const kids_at = linkage => search_parent.child_linkages.get(linkage) || [];
+      let search_kids = wanted_linkage == 0 ? search_parent.children : kids_at(wanted_linkage).concat(kids_at(0));
 
       log.info('We want to find a match for the cursor from within',(search_kids || []).length,'possible child residues');
 
       // Check to find all the wrapped children of the attachment point matching against the cursor
-      let valid_search_kids = [].concat(search_kids).filter( comparator.bind(null,cursor) ).filter( res => res );
+      // A residue of the search sugar stands for one template residue only:
+      // skip children this result has already used.
+      const used = new Set(attachment_to_sugar.get(attachment).composition().map( res => res.original ));
+      let valid_search_kids = [].concat(search_kids).filter( res => res && ! used.has(res) ).filter( comparator.bind(null,cursor) );
 
       if (valid_search_kids.length >= 1) {
         let attach_child_residue = attach_via_cloning.bind(null,attachment_to_sugar.get(attachment),attachment,cursor_mapping.get(cursor),cursor);

@@ -254,3 +254,21 @@ QUnit.test( 'An unknown anomer (u or ?) matches the reaction\'s anomer' , functi
     assert.equal(supported('GlcNAc(u1-3)GalNAc'), 'GlcNAc', 'Unknown anomer written u');
     assert.equal(supported('GlcNAc(a1-3)GalNAc'), '', 'The other anomer is not supported');
 });
+
+QUnit.test( 'An unknown linkage position (?) matches the reaction\'s position' , function( assert ) {
+    const group = ReactionGroup.groupFromJSON({
+        B3GNT6: { reactions: [[ 'GalNAc+"{GlcNAc(b1-3)}@y1a"' ]] },
+        MGAT1: { reactions: [[ 'Man(a1-3)[Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc+"{GlcNAc(b1-2)}@y4a"' ]] }
+    }, IupacSugar);
+    const supported = (sequence) => {
+        const sugar = new IupacSugar();
+        sugar.sequence = sequence;
+        const tag = group.supportLinkages(sugar);
+        return sugar.composition_for_tag(tag).map( res => res.identifier ).join(',');
+    };
+    assert.equal(supported('GlcNAc(b1-?)GalNAc'), 'GlcNAc', 'Unknown position');
+    assert.equal(supported('GlcNAc(?1-?)GalNAc'), 'GlcNAc', 'Unknown anomer and position');
+    assert.equal(supported('GlcNAc(b1-4)GalNAc'), '', 'Another known position is not supported');
+    // Man(a1-?) could be either arm, but one residue can't be both
+    assert.equal(supported('GlcNAc(b1-2)Man(a1-?)[Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc'), 'GlcNAc', 'Unknown position in the substrate');
+});
