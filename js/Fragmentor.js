@@ -148,6 +148,11 @@ class FragmentResidue extends TracedMonosaccharide {
   }
 
   uncachedAtoms() {
+    // A substituent (sulfate, phosphate) has no ring to cleave: it is
+    // always its whole group.
+    if (this.original.is_substituent) {
+      return Array.from(this.original.atoms);
+    }
     let cross_type;
     let a_composition = [];
     let base_atoms = Array.from([[OSYMB]].concat(this.original.ring_atoms));

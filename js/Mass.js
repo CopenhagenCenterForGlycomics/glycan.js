@@ -526,6 +526,26 @@ const load_definitions = () => {
 
 const MONOSACCHARIDES = load_definitions();
 
+// Substituents (sulfate, phosphate) are groups that take the place of the H
+// of an OH or NH on their parent, not sugars: their data entries are 'ion's
+// with the group's composition (S: HSO3, P: H2PO3). HSO3 is the sulfate.
+const SUBSTITUENT_ALIASES = { HSO3: 'S' };
+
+const get_substituent_group = (identifier) => {
+    const def = MONOSACCHARIDES[ SUBSTITUENT_ALIASES[identifier] ?? identifier ];
+    return (def && def.type === 'ion' && def.composition) ? def.composition : null;
+};
+
+// A substituent adds its group less the H it replaces (sulfate: +SO3), and
+// that parent position no longer carries a derivative (e.g. the methyl of
+// permethylation), as for a sugar linked there. The group itself is not
+// derivatised.
+const substituent_atoms = (group, derivative) => {
+    const atoms = delete_composition(Array.from(group), [H]);
+    const lost_derivative = (derivative.derivative_atoms ?? []).map( atom => new RemovableAtom(atom) );
+    return atoms.concat(lost_derivative);
+};
+
 const get_prototype_for = (identifier) => {
   let def = MONOSACCHARIDES[ identifier ];
   if (def && def.type) {
@@ -649,7 +669,17 @@ const Mass = (base) => {
       this[reducing_end_info] = reduction;
     }
 
+    get is_substituent() {
+      return get_substituent_group(this.identifier) !== null;
+    }
+
     get atoms() {
+      const group = get_substituent_group(this.identifier);
+      if (group) {
+        const derivative = (this.derivative instanceof NonReducingDerivative) ? UNDERIVATISED : this.derivative;
+        return substituent_atoms(group, derivative);
+      }
+
       let res = [O,...this.ring_atoms].flat();
 
       // We should remove the reducing end atoms from the composition
