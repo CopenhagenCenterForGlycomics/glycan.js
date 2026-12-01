@@ -33,6 +33,14 @@ const LABEL_OFFSET = 0.28;       // linkage label: off the bond's midpoint, to i
 // own, with LINKS and residue identifiers) is wrapped in RadialLayout,
 // which replaces only PerformLayout - the same override FragmentRenderer
 // uses to wrap engines in FragmentLayout.
+// What seeds a glycan's ornament: its sequence, or, for a sugar with no
+// sequence writer (e.g. a CompositeSugar from compose()), its residues and
+// linkages in layout order, so it is still the same each time.
+const ornamentSeed = (sugar) => sugar.sequence
+    || sugar.composition().map((res) => (res.parent
+        ? `${res.identifier}(${res.anomer}${res.parent_linkage}-${res.parent.linkageOf(res)})`
+        : res.identifier)).join(',');
+
 class SNFGHaeckel extends HatchingSVGRenderer {
     createCanvas(container) {
         return new HaeckelSVGCanvas(container);
@@ -118,7 +126,7 @@ class SNFGHaeckel extends HatchingSVGRenderer {
             return;
         }
         const capsule = fitEllipse(residues.map(at), { pad: (0.5 + CAPSULE_MARGIN) * SCALE, minAxis: 0.5 * SCALE });
-        const rng = mulberry32(stringHash(sugar.sequence));
+        const rng = mulberry32(stringHash(ornamentSeed(sugar)));
         const doc = container.element.ownerDocument;
         const group = doc.createElementNS(SVGNS, 'g');
         group.setAttribute('class', 'haeckel-ornament');
