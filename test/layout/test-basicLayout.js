@@ -49,3 +49,14 @@ QUnit.test( 'N-linked bisecting GlcNAc' , function( assert ) {
   assert.ok(true,'noop');
 });
 
+
+QUnit.test( 'SugarAwareLayout lays out a glycan with a GlcN reducing end' , function( assert ) {
+  // The GlcN-on-PI (GPI anchor) case read res.parent.identifier, which threw
+  // for a GlcN with no parent.
+  for (const sequence of ['GlcN', 'Gal(b1-3)GlcN', 'GlcN(b1-4)GlcN']) {
+    let sugar = new IupacSugar();
+    sugar.sequence = sequence;
+    let layout = SugarAwareLayout.PerformLayout(sugar);
+    assert.ok(layout.get(sugar.root), `${sequence}: root placed`);
+  }
+});

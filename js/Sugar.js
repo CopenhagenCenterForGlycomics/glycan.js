@@ -219,6 +219,15 @@ export default class Sugar {
   clone(visitor) {
     let cloned = new WeakMap();
     let cloned_repeats = new WeakMap();
+    // Parents of the residues added below, in the order they first get a
+    // child. Each is balanced once, deepest first, after everything is
+    // added: balancing after every addChild (and up through its ancestors)
+    // made cloning grow with the square of the tree, and compose(), which
+    // clones a subtree for every glycan it merges, spent almost all its time
+    // there. A parent's order depends only on its finished subtree, so the
+    // result is the same.
+    let to_balance = [];
+    let balancing = new Set();
     let nodes = this.breadth_first_traversal(this.root,visitor);
     for (let node of nodes) {
 
@@ -264,8 +273,12 @@ export default class Sugar {
 
       // Add this child onto the parent
       if (node.parent && cloned.get(node.parent)) {
-        cloned.get(node.parent).addChild(node.parent.linkageOf(node),node_clone);
-        cloned.get(node.parent).balance();
+        let parent_clone = cloned.get(node.parent);
+        parent_clone.addChild(node.parent.linkageOf(node),node_clone);
+        if ( ! balancing.has(parent_clone) ) {
+          balancing.add(parent_clone);
+          to_balance.push(parent_clone);
+        }
       } else {
 
         // In the case where the parent is a repeat monosaccharide, and the
@@ -279,6 +292,9 @@ export default class Sugar {
           res.balance();
         }
       }
+    }
+    for (let i = to_balance.length - 1; i >= 0; i--) {
+      to_balance[i].balance(false);
     }
     let new_sugar = new this.constructor();
     new_sugar.root = cloned.get(this.root);

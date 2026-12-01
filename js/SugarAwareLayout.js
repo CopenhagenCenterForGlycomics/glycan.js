@@ -140,7 +140,8 @@ class SugarAwareLayout extends CondensedLayout {
       position.r = 0.75;
     }
 
-    if (res.identifier === 'GlcN' && res.parent.identifier === 'PI') {
+    // (A GlcN at the reducing end has no parent.)
+    if (res.identifier === 'GlcN' && res.parent?.identifier === 'PI') {
       position.dx = 0.5*DELTA_X;
       return position;
     }

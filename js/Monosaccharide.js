@@ -322,14 +322,19 @@ export default class Monosaccharide {
     }
   }
 
+  // The position child is linked at (0 when unknown), or undefined if it
+  // isn't a child of this residue. The same answer as looking it up in
+  // child_linkages, without building that map: this is called for every
+  // comparison when children are sorted (balance, clone, compose), where the
+  // map dominated the cost. (Traced and fragment residues have their own
+  // linkageOf, which asks their original residue.)
   linkageOf(child) {
-    let linkages = this.child_linkages.entries();
-    let curr;
-    for (curr of linkages) {
-      if (curr[1].indexOf(child) >= 0) {
-        return curr[0];
-      }
+    const kids = children_map.get(this);
+    if ( ! kids || kids.indexOf(child) < 0 ) {
+      return undefined;
     }
+    const position = linkage_map.get(child);
+    return position > MAX_KNOWN_LINKAGE ? 0 : position;
   }
 
   graft(child) {
