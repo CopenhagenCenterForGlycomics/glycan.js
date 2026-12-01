@@ -1,0 +1,57 @@
+[
+  {
+    "accession": "G12071DB",
+    "glycoct": "RES\n1b:x-dglc-HEX-1:5\n2s:n-acetyl\n3s:sulfate\n4b:x-dgal-HEX-1:5\nLIN\n1:1d(2+1)2n\n2:1o(4+1)3n\n3:3n(1+1)4o",
+    "error": "Unsupported linkage"
+  },
+  {
+    "accession": "G14843DJ",
+    "glycoct": "RES\n1b:x-dglc-HEX-x:x\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
+    "error": "Unknown descriptor"
+  },
+  {
+    "accession": "G27412QO",
+    "glycoct": "RES\n1b:x-dglc-HEX-1:5\n2b:x-dxyl-PEN-1:4\nLIN\n1:1o(-1+1)2d\nUND\nUND1:100.0:100.0\nParentIDs:1|2\nSubtreeLinkageID1:o(-1+-1)d\nRES\n3b:x-dxyl-PEN-1:4",
+    "error": "Unsupported section"
+  },
+  {
+    "accession": "G31218JL",
+    "glycoct": "RES\n1b:x-dxyl-PEN-1:x\n2s:phosphate\n3b:b-dgal-HEX-1:5\n4b:b-dgal-HEX-1:5\nLIN\n1:1o(2|3+1)2n\n2:1o(4+1)3d\n3:3o(3+1)4d",
+    "error": "Unsupported linkage"
+  },
+  {
+    "accession": "G39738WL",
+    "glycoct": "RES\n1b:x-dgal-HEX-x:x\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
+    "error": "Unknown descriptor"
+  },
+  {
+    "accession": "G51056AN",
+    "glycoct": "RES\n1r:r1\nREP\nREP1:2o(3+1)2d=-1--1\nRES\n2b:b-dglc-HEX-1:5",
+    "error": "Unsupported residue"
+  },
+  {
+    "accession": "G59022FC",
+    "glycoct": "RES\n1b:x-dman-HEX-1:5\n2b:a-dman-HEX-1:5\nLIN\n1:1o(3|6+1)2d",
+    "error": "Unsupported linkage"
+  },
+  {
+    "accession": "G61406KC",
+    "glycoct": "RES\n1b:o-dgal-HEX-0:0|1:aldi\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
+    "error": "Unknown descriptor"
+  },
+  {
+    "accession": "G80753ZP",
+    "glycoct": "RES\n1b:x-dglc-HEX-x:x",
+    "error": "Unknown descriptor"
+  },
+  {
+    "accession": "G86089ZC",
+    "glycoct": "RES\n1b:x-dglc-HEX-1:x\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
+    "error": "Unknown descriptor"
+  },
+  {
+    "accession": "G89565QL",
+    "glycoct": "RES\n1b:o-dglc-HEX-0:0|1:aldi\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
+    "error": "Unknown descriptor"
+  }
+]

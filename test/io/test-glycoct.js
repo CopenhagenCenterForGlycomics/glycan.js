@@ -120,6 +120,14 @@ QUnit.test('an unknown position (-1) reads as unknown', function(assert) {
   assert.equal(readGlycoCT(LACNAC('b', '-1')).sequence, 'Gal(b1-?)GlcNAc');
 });
 
+QUnit.test('unknown positions are written as -1', function(assert) {
+  const sugar = readGlycoCT(LACNAC('b', '-1').replace('(-1+1)', '(-1+-1)'));
+  assert.equal(sugar.sequence, 'Gal(b?-?)GlcNAc');
+  const written = writeGlycoCT(sugar);
+  assert.ok(written.includes('o(-1+-1)'), 'both positions unknown, not 0 or the default 1');
+  assert.equal(readGlycoCT(written).sequence, 'Gal(b?-?)GlcNAc', 'round-trips');
+});
+
 QUnit.test('alternative positions throw instead of dropping the residue', function(assert) {
   assert.throws(() => readGlycoCT(LACNAC('b', '3|4')), /Unsupported linkage/);
 });

@@ -222,6 +222,10 @@ function build_sequence(text) {
   }
 }
 
+// GlycoCT writes an unknown position as -1 (glycan.js holds it as 0, -1,
+// NaN or '?').
+const glycoct_position = pos => (pos > 0 ? pos : -1);
+
 // ---------------------------------------------------------------------------
 // write_sequence — called with `this` as the sugar instance (Writer target)
 // ---------------------------------------------------------------------------
@@ -276,7 +280,7 @@ function write_sequence() {
       .sort((a, b) => node.linkageOf(a) - node.linkageOf(b));
     for (const hso3 of sulfates) {
       const sId = substId++;
-      const pos = node.linkageOf(hso3);
+      const pos = glycoct_position(node.linkageOf(hso3));
       resLines.push(`${sId}s:${SULFATE_DESCRIPTOR}`);
       linLines.push(`${linkId++}:${bId}o(${pos}+1)${sId}n`);
     }
@@ -288,8 +292,11 @@ function write_sequence() {
     const pId     = idOf.get(node.parent);
     const cId     = idOf.get(node);
     const def     = IDENTIFIER_TO_GLYCOCT[node.identifier];
-    const fromPos = node.parent.linkageOf(node);
-    const toPos   = def?.anomeric_pos ?? 1;
+    const fromPos = glycoct_position(node.parent.linkageOf(node));
+    // A child read without its anomeric carbon keeps the type's default;
+    // one read as unknown ('?' or -1) stays unknown.
+    const known   = node.parent_linkage;
+    const toPos   = known === undefined || known === null ? (def?.anomeric_pos ?? 1) : glycoct_position(known);
     linLines.push(`${linkId++}:${pId}o(${fromPos}+${toPos})${cId}d`);
   }
 
