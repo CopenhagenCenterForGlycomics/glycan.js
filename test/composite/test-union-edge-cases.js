@@ -95,3 +95,31 @@ QUnit.test('deeply nested subtrees are fully adopted', (assert) => {
   assert.ok(gal, 'Gal present');
   assert.equal(gal.children[0].identifier, 'NeuAc', 'NeuAc child of Gal');
 });
+
+QUnit.test('unionInto gives what union gives, folding many glycans in place', (assert) => {
+  // compose() folds with unionInto, which merges in place instead of copying
+  // the composite each time. union() re-sorts every branch it copies, so the
+  // order (and with it which candidate an ambiguous glycan matches) depends
+  // on the merges before; unionInto must reproduce that exactly.
+  const sequences = [
+    'Man(a1-3)[Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc',
+    'Gal(b1-4)GlcNAc(b1-2)Man(a1-3)[Gal(b1-4)GlcNAc(b1-2)Man(a1-6)]Man(b1-4)GlcNAc(b1-4)[Fuc(a1-6)]GlcNAc',
+    'NeuAc(a2-3)Gal(b1-4)GlcNAc(b1-2)Man(a1-3)[NeuAc(a2-?)Gal(b1-4)GlcNAc(b1-2)Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc',
+    'Gal(u1-4)GlcNAc(b1-2)Man(a1-?)[Gal(b1-4)GlcNAc(b1-2)[Gal(b1-4)GlcNAc(b1-6)]Man(a1-?)]Man(b1-4)GlcNAc(b1-4)GlcNAc',
+    'GlcNAc(b1-2)Man(a1-3)[GlcNAc(b1-4)][GlcNAc(b1-2)Man(a1-6)]Man(b1-4)GlcNAc(b1-4)[Fuc(a1-6)]GlcNAc',
+    'NeuAc(a2-6)Gal(b1-4)GlcNAc(b1-2)Man(a1-3)[NeuAc(a2-3)Gal(b1-4)GlcNAc(b1-?)Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc',
+    'Fuc(a1-?)Gal(b1-4)GlcNAc(b1-2)Man(a1-3)[Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc',
+    'Man(a1-2)Man(a1-3)[Man(a1-3)[Man(a1-6)]Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc',
+  ];
+  const sugars = sequences.map(sequence => { const s = new IupacSugar(); s.sequence = sequence; return s; });
+  const signature = s => [...s.breadth_first_traversal()]
+    .map(r => `${r.identifier}(${r.anomer}${r.parent ? r.parent.linkageOf(r) : ''})@${s.location_for_monosaccharide(r)}`).join(' ');
+  let copied = sugars[0].clone();
+  const inPlace = sugars[0].clone();
+  for (const sugar of sugars.slice(1)) {
+    copied = copied.union(sugar);
+    const returned = inPlace.unionInto(sugar);
+    assert.strictEqual(returned, inPlace, 'merges into itself');
+    assert.equal(signature(inPlace), signature(copied), `after ${sugar.sequence}`);
+  }
+});

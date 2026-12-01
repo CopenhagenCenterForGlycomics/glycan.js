@@ -130,7 +130,8 @@ export class Compositor {
       }
     };
 
-    return composite.union(structure.sugar, { onMerge, onAdopt });
+    // In place: union() would copy the whole composite for every glycan.
+    return composite.unionInto(structure.sugar, { onMerge, onAdopt });
   }
 
   _computeSaturations(composite) {

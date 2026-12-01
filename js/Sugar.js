@@ -132,6 +132,92 @@ function unionMergeChildren(compositeParent, a, b, comparator, onMerge, onAdopt,
   }
 }
 
+// unionInto's merge: b's children into a's, in place, giving what union()
+// gives:
+//  - at each residue of a that b reaches, its children are re-added in the
+//    order union() builds them (per position: matched, then a's unmatched,
+//    then b's new, cloned);
+//  - every other residue sits in a branch union() copies, and copying
+//    balances (sorts) a branch. Only residues reached by the previous merge
+//    (`unsorted`) can be out of that order, so those in an unmatched branch
+//    are balanced here, deepest first, as the copy would.
+// `visited` collects the residues of a this merge reaches.
+function mergeChildrenInPlace(a, b, comparator, onMerge, onAdopt, SugarClass, unsorted, visited) {
+  visited.add(a);
+  const childrenA = a.child_linkages;
+  const childrenB = b.child_linkages;
+
+  const allLinkages = [...new Set([...childrenA.keys(), ...childrenB.keys()])].sort((x, y) => x - y);
+  const order = [];
+
+  for (const L of allLinkages) {
+    const aKids = childrenA.get(L) || [];
+    const bKids = childrenB.get(L) || [];
+
+    const [pairs, unmatchedA, unmatchedB] = bipartiteMatch(aKids, bKids, comparator);
+
+    for (const [aKid, bKid] of pairs) {
+      onMerge(aKid, aKid, 0);
+      onMerge(aKid, bKid, 1);
+      mergeChildrenInPlace(aKid, bKid, comparator, onMerge, onAdopt, SugarClass, unsorted, visited);
+      order.push([L, aKid]);
+    }
+    for (const aKid of unmatchedA) {
+      balanceUnsorted(aKid, unsorted);
+      order.push([L, aKid]);
+    }
+    for (const bKid of unmatchedB) {
+      const clonedRoot = bKid.toSugar(SugarClass).root;
+      const sourceQueue = [bKid];
+      const clonedQueue = [clonedRoot];
+      while (sourceQueue.length > 0) {
+        const origRes = sourceQueue.shift();
+        const clonedRes = clonedQueue.shift();
+        onAdopt(clonedRes, origRes, 1);
+        sourceQueue.push(...origRes.children);
+        clonedQueue.push(...clonedRes.children);
+      }
+      order.push([L, clonedRoot]);
+    }
+  }
+
+  // Re-add a's children in that order (removing them first also resets the
+  // numbering of unknown positions, as on union()'s fresh residue).
+  for (const [L, kid] of [...a.child_linkages].flatMap(([L, kids]) => kids.map(kid => [L, kid]))) {
+    a.removeChild(L, kid);
+  }
+  for (const [L, kid] of order) {
+    a.addChild(L, kid);
+  }
+}
+
+// Balances the residues of res's branch that may be out of balanced order
+// (those in `unsorted`), deepest first, as cloning the branch would. They
+// form a connected part from res down, so only that part is walked.
+function balanceUnsorted(res, unsorted) {
+  if (!unsorted.has(res)) {
+    return;
+  }
+  const walk = [res];
+  for (let i = 0; i < walk.length; i++) {
+    for (const kid of walk[i].children) {
+      if (unsorted.has(kid)) {
+        walk.push(kid);
+      }
+    }
+  }
+  for (let i = walk.length - 1; i >= 0; i--) {
+    unsorted.delete(walk[i]);
+    if (walk[i].children.length > 0) {
+      walk[i].balance(false);
+    }
+  }
+}
+
+// The residues the last unionInto reached (or, before the first, every
+// residue): see mergeChildrenInPlace.
+const unsorted_symbol = Symbol('union_unsorted');
+
 export default class Sugar {
   constructor() {
   }
@@ -397,6 +483,51 @@ export default class Sugar {
 
     unionMergeChildren(composite.root, this.root, other.root, comparator, onMerge, onAdopt, SugarClass);
     return composite;
+  }
+
+  // union(), merging other into this sugar in place instead of building a new
+  // one: the same result (same residues, order and callbacks for other's
+  // side), but only other's unmatched subtrees are cloned. union() copies
+  // this whole sugar each time, so folding n glycans into a composite with it
+  // cost O(n x composite size); with this, O(total size of the glycans).
+  // Callbacks: onMerge(thisRes, thisRes, 0) and onMerge(thisRes, otherRes, 1)
+  // for each match, onAdopt(newRes, otherRes, 1) for each residue cloned from
+  // other. (union() also calls onAdopt(..., 0) for the residues it copies
+  // from this sugar; here they are not copied.)
+  unionInto(other, options = {}) {
+    if (!other.root) {
+      return this;
+    }
+    const onMerge = options.onMerge || (() => {});
+    const onAdopt = options.onAdopt || (() => {});
+    if (!this.root) {
+      this.root = other.clone().root;
+      const sourceQueue = [other.root];
+      const clonedQueue = [this.root];
+      while (sourceQueue.length > 0) {
+        const origRes = sourceQueue.shift();
+        const clonedRes = clonedQueue.shift();
+        onAdopt(clonedRes, origRes, 1);
+        sourceQueue.push(...origRes.children);
+        clonedQueue.push(...clonedRes.children);
+      }
+      return this;
+    }
+
+    const comparator     = options.comparator     || defaultResidueComparator;
+    const rootComparator = options.rootComparator || defaultRootComparator;
+
+    if (!rootComparator(this.root, other.root)) {
+      throw new Error(`Cannot union sugars: incompatible roots ('${this.root.identifier}' vs '${other.root.identifier}')`);
+    }
+
+    onMerge(this.root, this.root, 0);
+    onMerge(this.root, other.root, 1);
+    const unsorted = this[unsorted_symbol] || new Set(this.composition());
+    const visited = new Set();
+    mergeChildrenInPlace(this.root, other.root, comparator, onMerge, onAdopt, this.constructor, unsorted, visited);
+    this[unsorted_symbol] = visited;
+    return this;
   }
 
   // FIXME - Subtract - Get residues that aren't common
