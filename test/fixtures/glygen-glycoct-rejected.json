@@ -5,14 +5,14 @@
     "error": "Unsupported linkage"
   },
   {
-    "accession": "G14843DJ",
-    "glycoct": "RES\n1b:x-dglc-HEX-x:x\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
-    "error": "Unknown descriptor"
-  },
-  {
     "accession": "G27412QO",
     "glycoct": "RES\n1b:x-dglc-HEX-1:5\n2b:x-dxyl-PEN-1:4\nLIN\n1:1o(-1+1)2d\nUND\nUND1:100.0:100.0\nParentIDs:1|2\nSubtreeLinkageID1:o(-1+-1)d\nRES\n3b:x-dxyl-PEN-1:4",
     "error": "Unsupported section"
+  },
+  {
+    "accession": "G29068FM",
+    "glycoct": "RES\n1b:x-HEX-x:x\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
+    "error": "Unknown descriptor"
   },
   {
     "accession": "G31218JL",
@@ -20,8 +20,8 @@
     "error": "Unsupported linkage"
   },
   {
-    "accession": "G39738WL",
-    "glycoct": "RES\n1b:x-dgal-HEX-x:x\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
+    "accession": "G38776RF",
+    "glycoct": "RES\n1b:x-HEX-1:5",
     "error": "Unknown descriptor"
   },
   {
@@ -40,13 +40,13 @@
     "error": "Unknown descriptor"
   },
   {
-    "accession": "G80753ZP",
-    "glycoct": "RES\n1b:x-dglc-HEX-x:x",
+    "accession": "G70994MS",
+    "glycoct": "RES\n1b:x-HEX-1:5\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
     "error": "Unknown descriptor"
   },
   {
-    "accession": "G86089ZC",
-    "glycoct": "RES\n1b:x-dglc-HEX-1:x\n2s:n-acetyl\nLIN\n1:1d(2+1)2n",
+    "accession": "G81399MY",
+    "glycoct": "RES\n1b:x-HEX-x:x",
     "error": "Unknown descriptor"
   },
   {

@@ -120,6 +120,25 @@ QUnit.test('an unknown position (-1) reads as unknown', function(assert) {
   assert.equal(readGlycoCT(LACNAC('b', '-1')).sequence, 'Gal(b1-?)GlcNAc');
 });
 
+QUnit.test('an unknown ring reads as the pyranose', function(assert) {
+  const lactose = ring => `RES
+1b:x-dglc-HEX-${ring}
+2b:b-dgal-HEX-1:5
+LIN
+1:1o(4+1)2d`;
+  assert.equal(readGlycoCT(lactose('x:x')).sequence, 'Gal(b1-4)Glc', 'x:x');
+  assert.equal(readGlycoCT(lactose('1:x')).sequence, 'Gal(b1-4)Glc', '1:x');
+  const sialyl = readGlycoCT(`RES
+1b:x-dgal-HEX-x:x
+2b:a-dgro-dgal-NON-x:x|1:a|2:keto|3:d
+3s:n-acetyl
+LIN
+1:1o(3+2)2d
+2:2d(5+1)3n`);
+  assert.equal(sialyl.sequence, 'NeuAc(a2-3)Gal', 'ketose x:x reads as 2:6');
+  assert.throws(() => readGlycoCT(lactose('x:x').replace('dglc-', '')), /Unknown descriptor/, 'no stereo still refused');
+});
+
 QUnit.test('unknown positions are written as -1', function(assert) {
   const sugar = readGlycoCT(LACNAC('b', '-1').replace('(-1+1)', '(-1+-1)'));
   assert.equal(sugar.sequence, 'Gal(b?-?)GlcNAc');

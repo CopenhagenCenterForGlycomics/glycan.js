@@ -73,13 +73,32 @@ const IDENTIFIER_TO_GLYCOCT = {
 
 // An unknown anomer ('x-' in GlycoCT) reads as IUPAC's unknown anomer 'u'.
 // The residue table is keyed by the a/b forms, so look it up through either.
-function identifier_for(key) {
+function identifier_for_anomer(key) {
     if (BACKBONE_TO_IDENTIFIER[key]) {
         return BACKBONE_TO_IDENTIFIER[key];
     }
     if (key.startsWith('x-')) {
         const rest = key.slice(1);
         return BACKBONE_TO_IDENTIFIER[`b${rest}`] ?? BACKBONE_TO_IDENTIFIER[`a${rest}`];
+    }
+    return undefined;
+}
+
+// An unknown ring ("x:x", or "1:x" / "2:x" with the anomeric carbon known),
+// common at a free reducing end, reads as the pyranose: IUPAC condensed
+// doesn't mark pyranoses, and a furanose is always written out ("1:4").
+const UNKNOWN_RING_RE = /-(x|1|2):x(?=[|+]|$)/;
+const PYRANOSE_RINGS = { x: ['1:5', '2:6'], 1: ['1:5'], 2: ['2:6'] };
+
+function identifier_for(key) {
+    const known = identifier_for_anomer(key);
+    if (known || !UNKNOWN_RING_RE.test(key)) {
+        return known;
+    }
+    const carbon = key.match(UNKNOWN_RING_RE)[1];
+    for (const ring of PYRANOSE_RINGS[carbon]) {
+        const found = identifier_for_anomer(key.replace(UNKNOWN_RING_RE, `-${ring}`));
+        if (found) return found;
     }
     return undefined;
 }
