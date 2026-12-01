@@ -8,10 +8,11 @@
  *
  *   glygen-glycoct-iupac.json     400 structures covering every residue,
  *                                 substituent, anomer, linkage and size found
- *   glygen-glycoct-rejected.json  real GlycoCT readGlycoCT() must refuse
+ *   glygen-glycoct-rejected.json  real GlycoCT fromGlycoCT() must refuse
  *
  * Suites:
- *   1. GlycoCT → IUPAC: readGlycoCT(glycoct).sequence is exactly iupac
+ *   1. GlycoCT → IUPAC: a GlycoCT.Builder(IupacSugar) reads glycoct and
+ *      writes exactly iupac
  *   2. GlyGen IUPAC: GlyGen's own text reads as the same glycan as its GlycoCT
  *   3. IUPAC → GlycoCT → IUPAC round-trip gives the same glycan
  *   4. Refusals: each rejected entry throws, naming why
@@ -24,7 +25,7 @@
  *   node scripts/generate-glygen-fixture.mjs
  */
 
-import { readGlycoCT, writeGlycoCT } from '../../js/io/glycoct.js';
+import * as GlycoCT from '../../js/io/glycoct.js';
 import Sugar from '../../js/Sugar.js';
 import { IO as Iupac } from '../../js/io/CondensedIupac.js';
 import { canonicalSequence, stripReducingEnd } from './glygen-canonical.js';
@@ -32,6 +33,19 @@ import fixture from '../fixtures/glygen-glycoct-iupac.json';
 import rejected from '../fixtures/glygen-glycoct-rejected.json';
 
 class IupacSugar extends Iupac(Sugar) {}
+// GlycoCT in, IUPAC condensed out; and any sugar written as GlycoCT.
+class GlycoCTSugar extends GlycoCT.Builder(IupacSugar) {}
+class GlycoCTWriter extends GlycoCT.Writer(Sugar) {}
+const fromGlycoCT = text => {
+    const sugar = new GlycoCTSugar();
+    sugar.sequence = text;
+    return sugar;
+};
+const toGlycoCT = sugar => {
+    const writer = new GlycoCTWriter();
+    writer.root = sugar.root;
+    return writer.sequence;
+};
 
 const readIupac = sequence => {
     const sugar = new IupacSugar();
@@ -61,7 +75,7 @@ QUnit.module('GlycoCT ↔ IUPAC (GlyGen fixture)', () => {
 
     QUnit.test('GlycoCT → IUPAC for all fixture entries', assert => {
         eachEntry(assert, fixture, ({ glycoct, iupac }) => {
-            const actual = readGlycoCT(glycoct).sequence;
+            const actual = fromGlycoCT(glycoct).sequence;
             return actual === iupac ? null : `GlycoCT read as ${actual}, expected ${iupac}`;
         });
     });
@@ -77,7 +91,7 @@ QUnit.module('GlycoCT ↔ IUPAC (GlyGen fixture)', () => {
     QUnit.test('IUPAC → GlycoCT → IUPAC round-trip for all fixture entries', assert => {
         eachEntry(assert, fixture, ({ iupac }) => {
             const sugar = readIupac(iupac);
-            const roundTripped = readGlycoCT(writeGlycoCT(sugar));
+            const roundTripped = fromGlycoCT(toGlycoCT(sugar));
             const expected = canonicalSequence(sugar);
             const actual = canonicalSequence(roundTripped);
             return actual === expected ? null : `round-trip gave ${roundTripped.sequence}`;
@@ -97,7 +111,7 @@ QUnit.module('GlycoCT refusals (GlyGen fixture)', () => {
     QUnit.test('GlycoCT that cannot be read exactly throws, naming why', assert => {
         assert.ok(rejected.length > 0, 'fixture has entries');
         for (const { accession, glycoct, error } of rejected) {
-            assert.throws(() => readGlycoCT(glycoct), err => err.message.includes(error), `${accession}: ${error}`);
+            assert.throws(() => fromGlycoCT(glycoct), err => err.message.includes(error), `${accession}: ${error}`);
         }
     });
 

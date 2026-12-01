@@ -15,6 +15,8 @@
  * Reading CarbBank notation is not implemented; Writer is the only mixin.
  */
 
+import { withSequence } from './sequence-mixin.js';
+
 // ── Metadata table ────────────────────────────────────────────────────────────
 
 const CARBBANK_META = {
@@ -254,28 +256,11 @@ const write_sequence = function() {
   return renderGrid(root, colMap, rowMap);
 };
 
-// ── Mixin factory (mirrors CondensedIupac.js) ─────────────────────────────────
+// ── Mixin (see sequence-mixin.js) ─────────────────────────────────────────
 
-const getPropertyDescriptor = function(object, descriptor) {
-  let retval = null;
-  while (!(retval = Object.getOwnPropertyDescriptor(object, descriptor)) && Object.getPrototypeOf(object)) {
-    object = Object.getPrototypeOf(object);
-  }
-  return retval;
-};
-
-const Writer = function(superclass) {
-  const setter  = (getPropertyDescriptor(superclass.prototype, 'sequence') || { set: null }).set;
-  const getter  = function() { return write_sequence.call(this); };
-  const methods = {};
-
-  if (getter) methods.get = getter;
-  if (setter) methods.set = setter;
-
-  Object.defineProperty(superclass.prototype, 'sequence', methods);
-
-  return class extends superclass {};
-};
+const Writer = (superclass) => withSequence(superclass, {
+  get() { return write_sequence.call(this); }
+});
 
 // IO is Writer-only — reading CarbBank notation is not implemented.
 const IO = Writer;

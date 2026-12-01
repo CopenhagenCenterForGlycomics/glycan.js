@@ -12,7 +12,7 @@
  *     expects) and glygen_iupac is GlyGen's text as published.
  *
  *   test/fixtures/glygen-glycoct-rejected.json
- *     Real GlycoCT that readGlycoCT() must refuse (alternative positions,
+ *     Real GlycoCT that the GlycoCT Builder must refuse (alternative positions,
  *     repeats, unknown residues, ...). Each entry: { accession, glycoct, error },
  *     error being text the thrown message must contain.
  *
@@ -30,7 +30,7 @@
  *
  * Cost: reads every row of the GlycoCT export (~59k) once, and the ~19k with
  * GlyGen IUPAC too a second time as IUPAC and once more round-tripped
- * through writeGlycoCT: about 2 seconds.
+ * through the GlycoCT Writer: about 2 seconds.
  */
 import { createReadStream, writeFileSync } from 'fs';
 import { createGunzip } from 'zlib';
@@ -39,12 +39,25 @@ import path from 'path';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const { readGlycoCT, writeGlycoCT } = await import(path.join(ROOT, 'js/io/glycoct.js'));
+const GlycoCT = await import(path.join(ROOT, 'js/io/glycoct.js'));
 const { default: Sugar } = await import(path.join(ROOT, 'js/Sugar.js'));
 const { IO: Iupac } = await import(path.join(ROOT, 'js/io/CondensedIupac.js'));
 const { canonicalSequence, stripReducingEnd } = await import(path.join(ROOT, 'test/io/glygen-canonical.js'));
 
 class IupacSugar extends Iupac(Sugar) {}
+// GlycoCT in, IUPAC condensed out; and any sugar written as GlycoCT.
+class GlycoCTSugar extends GlycoCT.Builder(IupacSugar) {}
+class GlycoCTWriter extends GlycoCT.Writer(Sugar) {}
+const fromGlycoCT = text => {
+    const sugar = new GlycoCTSugar();
+    sugar.sequence = text;
+    return sugar;
+};
+const toGlycoCT = sugar => {
+    const writer = new GlycoCTWriter();
+    writer.root = sugar.root;
+    return writer.sequence;
+};
 
 const maxArg = process.argv.indexOf('--max');
 const MAX = maxArg !== -1 ? parseInt(process.argv[maxArg + 1], 10) : 400;
@@ -165,9 +178,9 @@ for (const row of parseQuotedCsv(glycoctText)) {
     // The CSV has each GlycoCT on one line, its lines separated by spaces.
     const glycoct = row.sequence_glycoct.replace(/ /g, '\n');
 
-    let fromGlycoCT;
+    let glycoctSugar;
     try {
-        fromGlycoCT = readGlycoCT(glycoct);
+        glycoctSugar = fromGlycoCT(glycoct);
     } catch (err) {
         addRejected(accession, glycoct, err.message);
         if (glygenIupac) refusedJoined++;
@@ -183,24 +196,24 @@ for (const row of parseQuotedCsv(glycoctText)) {
         continue;
     }
 
-    const a = canonicalSequence(fromGlycoCT);
+    const a = canonicalSequence(glycoctSugar);
     const b = canonicalSequence(fromIupac);
     if (!a || a !== b) {
-        mismatches.push({ accession, glycoct: fromGlycoCT.sequence, glygen: fromIupac.sequence });
+        mismatches.push({ accession, glycoct: glycoctSugar.sequence, glygen: fromIupac.sequence });
         continue;
     }
     try {
-        const roundTripped = readGlycoCT(writeGlycoCT(fromGlycoCT));
-        if (canonicalSequence(roundTripped) !== a) roundTripFailures.push({ accession, iupac: fromGlycoCT.sequence, roundTripped: roundTripped.sequence });
+        const roundTripped = fromGlycoCT(toGlycoCT(glycoctSugar));
+        if (canonicalSequence(roundTripped) !== a) roundTripFailures.push({ accession, iupac: glycoctSugar.sequence, roundTripped: roundTripped.sequence });
     } catch (err) {
-        roundTripFailures.push({ accession, iupac: fromGlycoCT.sequence, error: err.message });
+        roundTripFailures.push({ accession, iupac: glycoctSugar.sequence, error: err.message });
     }
     agreed.push({
         accession,
         glycoct,
         glygen_iupac: glygenIupac,
-        iupac: fromGlycoCT.sequence,
-        features: featuresOf(glycoct, fromGlycoCT),
+        iupac: glycoctSugar.sequence,
+        features: featuresOf(glycoct, glycoctSugar),
     });
 }
 
@@ -253,12 +266,12 @@ const count = details => [...details.values()].reduce((n, e) => n + e.length, 0)
 console.log(`
 Structures with both GlycoCT and GlyGen IUPAC: ${total}
   agree:                    ${agreed.length}
-  readGlycoCT refuses:      ${refusedJoined}
+  GlycoCT refused:          ${refusedJoined}
   GlyGen IUPAC unreadable:  ${iupacFailures.length}
   GlycoCT ≠ GlyGen IUPAC:   ${mismatches.length}
   of those agreeing, GlycoCT write/read round-trip fails: ${roundTripFailures.length}`);
 
-console.log('\nreadGlycoCT refusals, whole GlycoCT export:');
+console.log('\nGlycoCT refusals, whole GlycoCT export:');
 for (const [kind, details] of [...rejectedByKind].sort((x, y) => count(y[1]) - count(x[1]))) {
     console.log(`  ${String(count(details)).padStart(6)}  ${kind} (${details.size} distinct)`);
 }

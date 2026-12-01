@@ -9,6 +9,9 @@ export {default as Repeat} from './Repeat.js';
 
 import * as CondensedIupac from './io/CondensedIupac.js';
 export { CondensedIupac };
+import * as GlycoCT from './io/glycoct.js';
+export { GlycoCT };
+export { withSequence } from './io/sequence-mixin.js';
 
 export {default as CondensedLayout} from './CondensedLayout.js';
 export {default as SugarAwareLayout} from './SugarAwareLayout.js';
@@ -39,7 +42,6 @@ export {default as Fragmentor } from './Fragmentor.js';
 export { Mass as Mass, REDUCING_END_2AB } from './Mass.js';
 
 export { MONOSACCHARIDE } from './reference_monosaccharides.js';
-export { readGlycoCT, writeGlycoCT } from './io/glycoct.js';
 
 export { default as Compositor, compose } from './Compositor.js';
 export { default as CompositeSugar, DEFAULT_MOTIFS } from './Composite.js';

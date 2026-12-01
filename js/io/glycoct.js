@@ -2,8 +2,7 @@ import { MONOSACCHARIDE } from '../reference_monosaccharides.js';
 
 // GlycoCT substituent descriptor that maps to an HSO3 tree node.
 const SULFATE_DESCRIPTOR = 'sulfate';
-import Sugar from '../Sugar.js';
-import { IO as IupacIO } from './CondensedIupac.js';
+import { withSequence } from './sequence-mixin.js';
 
 // ---------------------------------------------------------------------------
 // Translation tables
@@ -222,6 +221,7 @@ function build_sequence(text) {
   if (rootId === null) throw new Error('[glycoct] Could not determine root residue');
 
   this.root = monoById.get(rootId);
+  this.root.anomer = anomer_for(residues.get(rootId).descriptor);
 
   // --- 4. Wire backbone–backbone linkages ----------------------------------
   for (const lnk of linkages) {
@@ -278,10 +278,10 @@ function write_sequence() {
     const def = IDENTIFIER_TO_GLYCOCT[node.identifier];
     if (!def) throw new Error(`[glycoct] No GlycoCT definition for identifier "${node.identifier}"`);
 
-    // Use the node's actual anomer for non-root residues; fall back to the
-    // table default (used for the reducing-end root which has no parent).
+    // The residue's own anomer, or the table default when it has none (a
+    // root read from IUPAC without an open reducing end, "...GlcNAc(b1-").
     // An unknown anomer ('u' or '?') is written as GlycoCT's 'x'.
-    let anomer   = node.parent ? (node.anomer || def.backbone[0]) : def.backbone[0];
+    let anomer   = node.anomer || def.backbone[0];
     if (anomer === 'u' || anomer === '?') anomer = 'x';
     const backbone = def.backbone.replace(/^[a-z]/, anomer);
     resLines.push(`${bId}b:${backbone}`);
@@ -323,76 +323,24 @@ function write_sequence() {
 }
 
 // ---------------------------------------------------------------------------
-// Mixin helpers (mirrors CondensedIupac.js pattern)
+// Mixins, as in CondensedIupac.js (see sequence-mixin.js). Mix with other
+// formats on one class, e.g. read GlycoCT and write IUPAC condensed:
+//
+//     class GlycoCTSugar extends GlycoCT.Builder(IupacSugar) {}
+//     const sugar = new GlycoCTSugar();
+//     sugar.sequence = glycoct;   // reads GlycoCT
+//     sugar.sequence;             // IUPAC condensed
+//
+// and the other way round, IUPAC in and GlycoCT out:
+//
+//     class ToGlycoCT extends GlycoCT.Writer(Iupac.Builder(Sugar)) {}
 // ---------------------------------------------------------------------------
-const getPropertyDescriptor = function(object, descriptor) {
-  let retval = null;
-  while (!(retval = Object.getOwnPropertyDescriptor(object, descriptor)) && Object.getPrototypeOf(object)) {
-    object = Object.getPrototypeOf(object);
-  }
-  return retval;
-};
+export const Builder = (superclass) => withSequence(superclass, {
+  set(sequence) { build_sequence.call(this, sequence); }
+});
 
-const anonymous_class = (superclass) => class extends superclass {};
+export const Writer = (superclass) => withSequence(superclass, {
+  get() { return write_sequence.call(this); }
+});
 
-// ---------------------------------------------------------------------------
-// Builder — adds a GlycoCT `sequence` setter; preserves any existing getter.
-// ---------------------------------------------------------------------------
-export const Builder = function(superclass) {
-  const getter = (getPropertyDescriptor(superclass.prototype, 'sequence') || { get: null }).get;
-  const setter = function(sequence) { build_sequence.call(this, sequence); };
-  const methods = {};
-  if (getter) methods.get = getter;
-  if (setter) methods.set = setter;
-  Object.defineProperty(superclass.prototype, 'sequence', methods);
-  return class extends superclass {};
-};
-
-// ---------------------------------------------------------------------------
-// Writer — adds a GlycoCT `sequence` getter; preserves any existing setter.
-// ---------------------------------------------------------------------------
-export const Writer = function(superclass) {
-  const setter = (getPropertyDescriptor(superclass.prototype, 'sequence') || { set: null }).set;
-  const getter = function() { return write_sequence.call(this); };
-  const methods = {};
-  if (getter) methods.get = getter;
-  if (setter) methods.set = setter;
-  Object.defineProperty(superclass.prototype, 'sequence', methods);
-  return class extends superclass {};
-};
-
-// ---------------------------------------------------------------------------
-// IO — full GlycoCT round-trip (reads GlycoCT, writes GlycoCT).
-// ---------------------------------------------------------------------------
-export const IO = (superclass) => Builder(Writer(anonymous_class(superclass)));
-
-// ---------------------------------------------------------------------------
-// Convenience functions
-// ---------------------------------------------------------------------------
-
-// readGlycoCT: GlycoCT setter layered on top of IupacIO so that
-// sugar.sequence getter returns IUPAC condensed format.
-const _GlycoCTReader = Builder(anonymous_class(IupacIO(Sugar)));
-
-/**
- * Parse a GlycoCT string and return a Sugar whose `.sequence` getter
- * returns the IUPAC condensed sequence.
- *
- * @param {string} text  GlycoCT text (first block used if multi-block)
- * @returns {Sugar}
- */
-export function readGlycoCT(text) {
-  const sugar = new _GlycoCTReader();
-  sugar.sequence = text;
-  return sugar;
-}
-
-/**
- * Serialise any Sugar to a GlycoCT string.
- *
- * @param {Sugar} sugar
- * @returns {string}
- */
-export function writeGlycoCT(sugar) {
-  return write_sequence.call(sugar);
-}
+export const IO = (superclass) => Builder(Writer(superclass));

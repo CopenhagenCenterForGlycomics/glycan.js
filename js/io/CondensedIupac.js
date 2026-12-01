@@ -2,6 +2,7 @@
 import Monosaccharide from '../Monosaccharide.js';
 import Repeat from '../Repeat.js';
 import { MONOSACCHARIDE } from '../reference_monosaccharides.js';
+import { withSequence } from './sequence-mixin.js';
 
 // Map alternative identifier strings to canonical MONOSACCHARIDE values so
 // that sequences from sources such as Glygen (which uses Neu5Ac/Neu5Gc) are
@@ -284,54 +285,14 @@ let write_sequence = function(start=this.root) {
   }
 };
 
-let getPropertyDescriptor = function(object,descriptor) {
-  let retval = null;
-  while (! (retval = Object.getOwnPropertyDescriptor(object,descriptor)) && Object.getPrototypeOf(object) ) {
-    object = Object.getPrototypeOf(object);
-  }
-  return retval;
-};
+let Builder = (superclass) => withSequence(superclass, {
+  set(sequence) { parse_sequence.call(this, sequence); }
+});
 
-let Builder = function(superclass) {
-  let getter = (getPropertyDescriptor(superclass.prototype, 'sequence') || { 'get' : null }).get;
-  let setter = function(sequence) {
-    parse_sequence.call(this,sequence);
-  };
-  let methods = {};
-  if (getter) {
-    methods.get = getter;
-  }
-  if (setter) {
-    methods.set = setter;
-  }
-  Object.defineProperty(superclass.prototype, 'sequence', methods);
+let Writer = (superclass) => withSequence(superclass, {
+  get() { return write_sequence.call(this, this.root); }
+});
 
-  return class extends superclass {
-  };
-};
-
-let Writer = function(superclass) {
-  let setter = (getPropertyDescriptor(superclass.prototype, 'sequence') || { 'set' : null }).set;
-  let getter = function() {
-    return write_sequence.call(this,this.root);
-  };
-  let methods = {};
-
-  if (getter) {
-    methods.get = getter;
-  }
-  if (setter) {
-    methods.set = setter;
-  }
-
-  Object.defineProperty(superclass.prototype, 'sequence', methods);
-
-  return class extends superclass {
-  };
-};
-
-let anonymous_class = (superclass) => { return class extends superclass {}; };
-
-let IO = (superclass) => Builder(Writer(anonymous_class(superclass)));
+let IO = (superclass) => Builder(Writer(superclass));
 
 export {Builder,Writer,IO};
