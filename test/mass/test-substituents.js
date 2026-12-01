@@ -72,3 +72,15 @@ QUnit.test( 'Fragments carry the sulfate only when they contain it' , function( 
         close(assert, mass(sulfated, 'y1a'), mass(plain, 'y1a'), `GlcNAc Y ion has no sulfate, ${label}`);
     }
 });
+
+QUnit.test( 'No cross-ring cleavages through a substituent' , function( assert ) {
+    const sulfated = sugar('HSO3(u1-6)Gal(b1-4)GlcNAc');
+    const fucosylated = sugar('Fuc(a1-6)Gal(b1-4)GlcNAc');
+    const types = (target) => [...Fragmentor.fragment(target, 1, f => f.type)];
+    const sulfate_types = types(sulfated);
+
+    // At the sulfate's position, x types are numbered x2a and a types a1a
+    assert.notOk(sulfate_types.some( type => /^\d,\d-(x2a|a1a)$/.test(type) ), 'No cross-ring cleavage of the sulfate');
+    assert.ok(sulfate_types.includes('y2a') && sulfate_types.includes('b1a'), 'Sulfate loss and the sulfate B ion are kept');
+    assert.ok(types(fucosylated).some( type => /^\d,\d-(x2a|a1a)$/.test(type) ), 'A Fuc there still has its cross-ring cleavages');
+});

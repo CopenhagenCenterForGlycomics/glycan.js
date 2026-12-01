@@ -348,6 +348,7 @@ const cartesian = (a, b, ...c) => (b ? cartesian(fcart(a, b), ...c) : a);
 
 const reducing_types = ['y','z','3,5-x','1,3-x','1,5-x','2,4-x','0,2-x','0,4-x'];
 const nonreducing_types = ['b','c','3,5-a','1,3-a','1,5-a','2,4-a','0,2-a','0,4-a'];
+const glycosidic_types = new Set(['y','z','b','c']);
 
 const retains_residue = (composition,res) => {
   if (res.type.match(/^[yz]/)) {
@@ -417,6 +418,13 @@ class Fragmentor {
           all_types[ chord.chord.indexOf(target.root) ] = all_types[ chord.chord.indexOf(target.root) ].concat([ '1,1-e','2,2-e', '3,3-e', '4,4-e', '5,5-e', '3,5-e','1,3-e','2,4-e']);
         }
       }
+      // A substituent (sulfate, phosphate) has no ring to cleave: only
+      // glycosidic cleavages at it.
+      chord.chord.forEach( (res, idx) => {
+        if (res.is_substituent) {
+          all_types[idx] = all_types[idx].filter( type => glycosidic_types.has(type) );
+        }
+      });
       const types = cartesian.apply(null, all_types);
       const coordinates = chord.chord.map(get_coord_for_res.bind(null, target));
       const coords = get_coordinate.bind(null, coordinates, max_depth);
