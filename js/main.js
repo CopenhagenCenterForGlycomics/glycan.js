@@ -43,7 +43,7 @@ export { Mass as Mass, REDUCING_END_2AB } from './Mass.js';
 
 export { MONOSACCHARIDE } from './reference_monosaccharides.js';
 
-export { default as Compositor, compose } from './Compositor.js';
+export { default as Compositor, compose, composeAsync } from './Compositor.js';
 export { default as CompositeSugar, DEFAULT_MOTIFS } from './Composite.js';
 export {
   COUNT, WEIGHT, SOURCES, SATURATION, LOG2FC, PVALUE,

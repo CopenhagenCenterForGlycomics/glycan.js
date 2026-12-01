@@ -1,7 +1,7 @@
 /*global QUnit*/
 import Sugar from '../../js/Sugar';
 import { IO as Iupac } from '../../js/io/CondensedIupac';
-import Compositor, { compose } from '../../js/Compositor';
+import Compositor, { compose, composeAsync } from '../../js/Compositor';
 import * as Composite from '../../js/Composite';
 
 class IupacSugar extends Iupac(Sugar) {}
@@ -117,4 +117,27 @@ QUnit.test('multi-condition weights are tracked per condition', (assert) => {
   const s = root.getTag(Composite.SATURATION);
   assert.closeTo(s.ctrl,    1.0, 1e-9);
   assert.closeTo(s.treated, 1.0, 1e-9);
+});
+
+QUnit.test('composeAsync gives what compose gives, reporting progress, and can be cancelled', async (assert) => {
+  const structures = [
+    'Man(a1-3)[Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc',
+    'Gal(b1-4)GlcNAc(b1-2)Man(a1-3)[Gal(b1-4)GlcNAc(b1-2)Man(a1-6)]Man(b1-4)GlcNAc(b1-4)[Fuc(a1-6)]GlcNAc',
+    'NeuAc(a2-3)Gal(b1-4)GlcNAc(b1-2)Man(a1-3)[Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc',
+    'GlcNAc(b1-2)Man(a1-3)[GlcNAc(b1-4)][GlcNAc(b1-2)Man(a1-6)]Man(b1-4)GlcNAc(b1-4)GlcNAc',
+  ].map((sequence, i) => ({ sequence, weight: i + 1 }));
+  const signature = c => [...c.breadth_first_traversal()]
+    .map(r => `${r.identifier}(${r.anomer}${r.parent ? r.parent.linkageOf(r) : ''})${r.getTag(Composite.BRANCH) || ''}:${r.getTag(Composite.COUNT)}`).join(' ');
+
+  const progress = [];
+  // sliceMs -1: yield after every step, so every step is reported.
+  const composite = await composeAsync(structures, { SugarClass: IupacSugar, sliceMs: -1, onProgress: p => progress.push(p) });
+  assert.equal(signature(composite), signature(compose(structures, { SugarClass: IupacSugar })), 'same composite');
+  assert.deepEqual([...new Set(progress.map(p => p.phase))], ['parse', 'merge', 'finish'], 'phases in order');
+  const merges = progress.filter(p => p.phase === 'merge');
+  assert.deepEqual(merges.at(-1), { phase: 'merge', step: 4, total: 4 }, 'merging ends at every structure');
+
+  let calls = 0;
+  const cancelled = await composeAsync(structures, { SugarClass: IupacSugar, sliceMs: -1, cancelled: () => ++calls > 2 });
+  assert.strictEqual(cancelled, null, 'a cancelled compose resolves to null');
 });

@@ -28,6 +28,20 @@ let has_tag = (tag,res) => res.getTag(tag);
 
 const frozen_sequence_symbol = Symbol('frozen_sequence');
 const frozen_composition_symbol = Symbol('frozen_composition');
+const frozen_locations_symbol = Symbol('frozen_locations');
+
+// Every residue's location_for_monosaccharide, in one breadth-first pass.
+const all_locations = (sugar) => {
+  const per_depth = new Map();
+  const locations = new Map();
+  for (const res of sugar.breadth_first_traversal()) {
+    const depth = res.depth;
+    const position = per_depth.get(depth) || 0;
+    per_depth.set(depth, position + 1);
+    locations.set(res, 'y'+depth+String.fromCharCode('a'.charCodeAt(0) + position));
+  }
+  return locations;
+};
 
 const find_repeat_unit_for_original = function(start, counter, original) {
   for (let child of start.children.filter( res => res instanceof Repeat.Monosaccharide)) {
@@ -239,6 +253,7 @@ export default class Sugar {
     }
     this[frozen_sequence_symbol] = this.sequence;
     this[frozen_composition_symbol] = this.composition();
+    this[frozen_locations_symbol] = all_locations(this);
 
     Object.defineProperty(this,'composition', {
       value: (root=this.root) => {
@@ -282,7 +297,15 @@ export default class Sugar {
     return depth_residues[branch];
   }
 
+  // 'y<depth><letter>': the residue's depth, and its place among the
+  // residues at that depth in breadth-first order. A frozen sugar's locations
+  // are worked out once, when it is frozen (drawing asks for every residue's,
+  // and its parent's, which cost a full traversal each).
   location_for_monosaccharide(residue) {
+    const frozen = this[frozen_locations_symbol];
+    if (frozen && frozen.has(residue)) {
+      return frozen.get(residue);
+    }
     let depth_siblings = [...this.breadth_first_traversal()].filter( res => res.depth === residue.depth );
     let branch_position = depth_siblings.indexOf(residue);
     return 'y'+residue.depth+String.fromCharCode('a'.charCodeAt(0) + branch_position);
@@ -404,11 +427,14 @@ export default class Sugar {
     if (! start) {
       return;
     }
-    let queue = [];
-    queue.push(start);
-    while (queue.length > 0) {
-      let curr = queue.shift();
-      queue = queue.concat(curr.children);
+    // An index into the queue rather than shift() and concat(), which copied
+    // the queue at every residue (quadratic in the size of the sugar).
+    const queue = [start];
+    for (let i = 0; i < queue.length; i++) {
+      let curr = queue[i];
+      for (const child of curr.children) {
+        queue.push(child);
+      }
       if (visitor) {
         curr = visitor(curr);
       }

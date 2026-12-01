@@ -75,10 +75,14 @@ let derive_position = (position,parent_position) => {
 
 let check_overlaps = (positions) => {
   let xpositions = positions.map( pos => pos.position.x );
+  let ypositions = positions.map( pos => pos.position.y );
   let min_x = Math.min(...xpositions);
   let width = Math.max(...xpositions) - min_x;
-  let min_y = Math.min(...xpositions);
-  let height = Math.max(...xpositions) - min_y;
+  // (These were taken from the x positions, so the tree's cells didn't
+  // match the residues' y spread and most residues landed in its top node:
+  // every lookup then returned nearly all of them.)
+  let min_y = Math.min(...ypositions);
+  let height = Math.max(...ypositions) - min_y;
 
 
   let quad = new QuadTree({x: min_x, y: min_y, width: width, height: height });

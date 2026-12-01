@@ -5,6 +5,23 @@ import CompositeSugar, {
   BRANCH, CORE_FUCOSE, HIGHLIGHT, DEFAULT_MOTIFS,
 } from './Composite.js';
 
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+// One turn of the event loop, so a page can redraw: a MessageChannel message
+// where there is one (no setTimeout clamping), else setTimeout.
+const nextTurn = () => new Promise(resolve => {
+  if (typeof MessageChannel !== 'undefined') {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  } else {
+    setTimeout(resolve, 0);
+  }
+});
+
 const LABEL_LETTERS = ['V','W','X','Y','Z'];
 
 function labelN(i) {
@@ -85,6 +102,44 @@ export class Compositor {
       composite = this._foldIn(composite, this._structures[i], i);
     }
 
+    return this._finish(composite);
+  }
+
+  // build(), a slice at a time: after each ~sliceMs of merging it yields to
+  // the event loop (so a page can redraw) and reports
+  // onProgress({ phase: 'merge', step, total }); then { phase: 'finish' }
+  // for the passes over the finished composite. Resolves to the same
+  // composite as build(), or to null if cancelled() turns true between
+  // slices (e.g. a newer request superseded this one).
+  // Cost: build()'s, plus one event-loop turn per slice.
+  async buildAsync({ onProgress = () => {}, cancelled = () => false, sliceMs = 16 } = {}) {
+    const total = this._structures.length;
+    if (total === 0) {
+      return new CompositeSugar();
+    }
+
+    let composite = this._promote(this._structures[0], 0);
+    let sliceStart = now();
+    for (let i = 1; i < total; i++) {
+      composite = this._foldIn(composite, this._structures[i], i);
+      if (now() - sliceStart > sliceMs) {
+        onProgress({ phase: 'merge', step: i + 1, total });
+        await nextTurn();
+        if (cancelled()) return null;
+        sliceStart = now();
+      }
+    }
+    onProgress({ phase: 'merge', step: total, total });
+    onProgress({ phase: 'finish', step: 0, total: 1 });
+    await nextTurn();
+    if (cancelled()) return null;
+    this._finish(composite);
+    onProgress({ phase: 'finish', step: 1, total: 1 });
+    return composite;
+  }
+
+  // The passes over the merged composite, shared by build() and buildAsync().
+  _finish(composite) {
     this._computeSaturations(composite);
     this._aggregateStats(composite);
     this._assignBranchLabels(composite);
@@ -318,6 +373,34 @@ export class Compositor {
       }
     }
   }
+}
+
+// compose(), a slice at a time (see Compositor#buildAsync): parses the
+// sequences, reporting onProgress({ phase: 'parse', step, total }), then
+// merges them. Resolves to the same composite as compose(), or null if
+// options.cancelled() turns true between slices.
+export async function composeAsync(structures, options = {}) {
+  const SugarClass = options.SugarClass;
+  if (!SugarClass) throw new Error('composeAsync() requires options.SugarClass');
+  const { onProgress = () => {}, cancelled = () => false, sliceMs = 16 } = options;
+  const compositor = new Compositor(options);
+  let sliceStart = now();
+  for (let i = 0; i < structures.length; i++) {
+    const s = structures[i];
+    const sugar = new SugarClass();
+    sugar.sequence = s.sequence;
+    const meta = { ...s };
+    delete meta.sequence;
+    compositor.add(sugar, meta);
+    if (now() - sliceStart > sliceMs) {
+      onProgress({ phase: 'parse', step: i + 1, total: structures.length });
+      await nextTurn();
+      if (cancelled()) return null;
+      sliceStart = now();
+    }
+  }
+  onProgress({ phase: 'parse', step: structures.length, total: structures.length });
+  return compositor.buildAsync({ onProgress, cancelled, sliceMs });
 }
 
 export function compose(structures, options = {}) {
