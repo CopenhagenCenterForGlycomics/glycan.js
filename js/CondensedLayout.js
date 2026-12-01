@@ -1,4 +1,3 @@
-import QuadTree from '../lib/QuadTree.js';
 
 import debug from './Debug.js';
 
@@ -73,58 +72,72 @@ let derive_position = (position,parent_position) => {
   position.y += parent_position.y + parent_position.height/2 + position.dy;
 };
 
+// Marks every pair of residues closer than their radii added together
+// (except a residue and its parent) as colliding, in each one's collision
+// list. Candidates come from a uniform grid of cells as wide as the largest
+// residue: a colliding pair is less than two of the largest radii apart, so
+// it sits in the same or a neighbouring cell. (A QuadTree did this, but kept
+// residues straddling its cells in their parent node, so each lookup still
+// returned most of a large composite.) Cost: linear in the residues, for the
+// spread a layout has; each pair is still tested exactly.
 let check_overlaps = (positions) => {
-  let xpositions = positions.map( pos => pos.position.x );
-  let ypositions = positions.map( pos => pos.position.y );
-  let min_x = Math.min(...xpositions);
-  let width = Math.max(...xpositions) - min_x;
-  // (These were taken from the x positions, so the tree's cells didn't
-  // match the residues' y spread and most residues landed in its top node:
-  // every lookup then returned nearly all of them.)
-  let min_y = Math.min(...ypositions);
-  let height = Math.max(...ypositions) - min_y;
-
-
-  let quad = new QuadTree({x: min_x, y: min_y, width: width, height: height });
-
-  for(let position of positions.map( (pos,idx) => Object.assign({idx: idx },pos.position) )) {
-
+  const checked = [];
+  let max_r = 0;
+  for (let i = 0; i < positions.length; i++) {
+    const position = positions[i].position;
     // Skip this if ignore_overlap is true
     if (position.ignore_overlap === true) {
       continue;
     }
-    quad.insert(position);
-  }
-  for (let i = 0; i < positions.length; i++) {
-    if (positions[i].position.ignore_overlap === true) {
-      continue;
+    checked.push(i);
+    if (position.r > max_r) {
+      max_r = position.r;
     }
-    let check_position = positions[i].position;
-    let items = quad.retrieve(check_position);
-    for (let item of items) {
-      if (item.idx === i) {
-        continue;
-      }
-      if (positions[i].item.parent == positions[item.idx].item ) {
-        continue;
-      }
-      if (positions[item.idx].item.parent == positions[i].item ) {
-        continue;
-      }
+  }
+  const cell = Math.max(2 * max_r, Number.EPSILON);
+  const grid = new Map();
+  const cell_of = (position) => [Math.floor(position.x / cell), Math.floor(position.y / cell)];
+  const cell_key = (cx, cy) => `${cx},${cy}`;
+  for (const i of checked) {
+    const [cx, cy] = cell_of(positions[i].position);
+    const key = cell_key(cx, cy);
+    if ( ! grid.has(key) ) {
+      grid.set(key, []);
+    }
+    grid.get(key).push(i);
+  }
 
-      let item_position = positions[item.idx].position;
-      if (item_position.collision.indexOf(check_position) >= 0 &&
-          check_position.collision.indexOf(item_position) >= 0 ) {
-        continue;
-      }
-      let dx = check_position.x - item_position.x;
-      let dy = check_position.y - item_position.y;
-      let radii = check_position.r + item_position.r;
+  for (const i of checked) {
+    const check_position = positions[i].position;
+    const [cx, cy] = cell_of(check_position);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        for (const j of grid.get(cell_key(gx, gy)) || []) {
+          if (j === i) {
+            continue;
+          }
+          if (positions[i].item.parent == positions[j].item ) {
+            continue;
+          }
+          if (positions[j].item.parent == positions[i].item ) {
+            continue;
+          }
 
-      let colliding = (( dx * dx )  + ( dy * dy )) < (radii * radii);
-      if (colliding) {
-        item_position.collision.push(check_position);
-        check_position.collision.push(item_position);
+          const item_position = positions[j].position;
+          if (item_position.collision.indexOf(check_position) >= 0 &&
+              check_position.collision.indexOf(item_position) >= 0 ) {
+            continue;
+          }
+          const dx = check_position.x - item_position.x;
+          const dy = check_position.y - item_position.y;
+          const radii = check_position.r + item_position.r;
+
+          const colliding = (( dx * dx )  + ( dy * dy )) < (radii * radii);
+          if (colliding) {
+            item_position.collision.push(check_position);
+            check_position.collision.push(item_position);
+          }
+        }
       }
     }
   }

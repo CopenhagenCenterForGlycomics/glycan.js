@@ -53,6 +53,24 @@ let calculate_layout_hso3 = function(res,position, DELTA_X, DELTA_Y) {
 
 const CHECKED_NLINKED = new WeakMap();
 
+// The residues of the sugar's first N-glycan core match. Found once per
+// layout run (the `layout` map PerformLayout passes in), not once per
+// residue: the search covers the whole sugar and gives every residue the
+// same answer, so a large composite searched itself once per residue.
+const NLINKED_CORE_RESIDUES = new WeakMap();
+
+const nlinked_core_residues = (sugar, layout) => {
+  let residues = layout ? NLINKED_CORE_RESIDUES.get(layout) : undefined;
+  if ( ! residues ) {
+    const matches = sugar.match_sugar_pattern(NLINKED_CORE, identifier_comparator );
+    residues = new Set(matches.length > 0 ? matches[0].composition().map( traced => traced.original ) : []);
+    if (layout) {
+      NLINKED_CORE_RESIDUES.set(layout, residues);
+    }
+  }
+  return residues;
+};
+
 class SugarAwareLayout extends CondensedLayout {
 
   static CalculateIdentifier(residue) {
@@ -95,14 +113,9 @@ class SugarAwareLayout extends CondensedLayout {
 
 
     if ( ! CHECKED_NLINKED.get(position) && ! this.LINKS && ! position.ignore_overlap ) {
-      let matches = sugar.match_sugar_pattern(NLINKED_CORE, identifier_comparator );
       CHECKED_NLINKED.set(position,true);
-      if (matches.length > 0) {
-        if (matches[0].composition().map( traced => traced.original ).indexOf(res) >= 0) {
-          if ( ! this.LINKS ) {
-            position.ignore_overlap = true;
-          }
-        }
+      if (nlinked_core_residues(sugar, layout).has(res)) {
+        position.ignore_overlap = true;
       }
     }
 
