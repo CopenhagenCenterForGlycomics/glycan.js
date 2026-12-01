@@ -104,7 +104,10 @@ let find_sugar_substrates = function(sugar,cacheKey) {
 
   const is_epimerase = this.composition().some( res => res instanceof EpimerisableMonosaccharide);
 
-  const cache_lookup_key = this.sequence+this[reaction_position_string];
+  // An epimerisation and an ordinary reaction can share their substrate text
+  // and position (e.g. GlcNAc+"{GlcN}@y1a" and GlcNAc+"{GlcNAc(b1-4)}@y1a"),
+  // but match differently, so they're cached apart.
+  const cache_lookup_key = (is_epimerase ? 'epimerase:' : '')+this.sequence+this[reaction_position_string];
 
   let cache_hit = sugar_cache ? sugar_cache.has(cache_lookup_key) : false;
 

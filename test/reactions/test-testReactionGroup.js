@@ -220,3 +220,20 @@ QUnit.test( 'Test if we can add in N links' , function( assert ) {
   assert.deepEqual(result.anomer,['b']);
   assert.deepEqual(result.linkage,[Monosaccharide.LINKAGES.N]);
 });
+QUnit.test( 'An epimerisation and a reaction on the same substrate are cached apart' , function( assert ) {
+  // GlcNAc+"{GlcN}@y1a" (an epimerisation) and GlcNAc+"{GlcNAc(b1-4)}@y1a"
+  // share their substrate text and position. With a cache key, the
+  // epimerisation's (empty) match used to be reused for the other reaction,
+  // leaving GlcNAc(b1-4) unsupported.
+  const json = {
+    PIGL: { reactions: [['GlcNAc+"{GlcN}@y1a"']] },
+    ALG13: { reactions: [['GlcNAc+"{GlcNAc(b1-4)}@y1a"']] },
+  };
+  const group = ReactionGroup.groupFromJSON(json, IupacSugar, ['PIGL']);
+  for (const cacheKey of [null, Symbol('cache')]) {
+    const sugar = new IupacSugar();
+    sugar.sequence = 'GlcNAc(b1-4)GlcNAc';
+    const supported = group.supportLinkages(sugar, group.reactions, Symbol('supported'), cacheKey);
+    assert.equal(sugar.composition_for_tag(supported).length, 1, cacheKey ? 'with a cache key' : 'without one');
+  }
+});

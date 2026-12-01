@@ -196,7 +196,7 @@ QUnit.test('IUPAC in, GlycoCT out', function(assert) {
   class IupacToGlycoCT extends GlycoCT.Writer(IupacSugar) {}
   const sugar = new IupacToGlycoCT();
   sugar.sequence = 'Gal(b1-4)GlcNAc';
-  assert.ok(sugar.sequence.startsWith('RES\n1b:b-dglc-HEX-1:5\n'), 'writes GlycoCT');
+  assert.ok(sugar.sequence.startsWith('RES\n1b:x-dglc-HEX-1:5\n'), 'writes GlycoCT, the reducing end with no anomer as x');
   assert.equal(fromGlycoCT(sugar.sequence).sequence, 'Gal(b1-4)GlcNAc', 'which reads back');
 });
 

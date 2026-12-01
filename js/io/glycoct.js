@@ -278,10 +278,11 @@ function write_sequence() {
     const def = IDENTIFIER_TO_GLYCOCT[node.identifier];
     if (!def) throw new Error(`[glycoct] No GlycoCT definition for identifier "${node.identifier}"`);
 
-    // The residue's own anomer, or the table default when it has none (a
-    // root read from IUPAC without an open reducing end, "...GlcNAc(b1-").
-    // An unknown anomer ('u' or '?') is written as GlycoCT's 'x'.
-    let anomer   = node.anomer || def.backbone[0];
+    // The residue's own anomer. A root without one (read from IUPAC with no
+    // open reducing end, "...GlcNAc(b1-") is unknown, 'x'; a child without
+    // one takes the table default. An unknown anomer ('u' or '?') is
+    // written as GlycoCT's 'x'.
+    let anomer   = node.anomer || (node.parent ? def.backbone[0] : 'x');
     if (anomer === 'u' || anomer === '?') anomer = 'x';
     const backbone = def.backbone.replace(/^[a-z]/, anomer);
     resLines.push(`${bId}b:${backbone}`);

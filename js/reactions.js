@@ -6,5 +6,5 @@
  * Reaction.js uses ReactionSet's comparator while it is being evaluated,
  * so ReactionSet.js must finish first, which this order gives.
  */
-export { default as Reaction } from './Reaction.js';
+export { default as Reaction, SEQUENCE_CACHEKEY } from './Reaction.js';
 export { ReactionSet, ReactionGroup, comparator } from './ReactionSet.js';
