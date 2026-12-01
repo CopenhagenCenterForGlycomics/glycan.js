@@ -40,6 +40,10 @@ let identifier_comparator = (a,b) => {
   return (a.identifier === b.identifier);
 };
 
+// An unknown anomer, written 'u' or '?' (as in GlyGen's IUPAC), matches
+// either anomer.
+const unknown_anomer = anomer => anomer === 'u' || anomer === '?';
+
 let comparator = (a,b) => {
   if ( ! a || ! b ) {
     return false;
@@ -58,7 +62,7 @@ let comparator = (a,b) => {
     } else {
       same_linkage = a.parent.linkageOf(a) === b.parent.linkageOf(b);
     }
-    if (a.anomer === b.anomer || a.anomer === 'u' || b.anomer === 'u' ) {
+    if (a.anomer === b.anomer || unknown_anomer(a.anomer) || unknown_anomer(b.anomer) ) {
       same_anomer = true;
     }
   }

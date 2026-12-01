@@ -237,3 +237,20 @@ QUnit.test( 'An epimerisation and a reaction on the same substrate are cached ap
     assert.equal(sugar.composition_for_tag(supported).length, 1, cacheKey ? 'with a cache key' : 'without one');
   }
 });
+
+QUnit.test( 'An unknown anomer (u or ?) matches the reaction\'s anomer' , function( assert ) {
+    // B3GNT6 (core 3): GlcNAc(b1-3) on GalNAc
+    const group = ReactionGroup.groupFromJSON({
+        B3GNT6: { reactions: [[ 'GalNAc+"{GlcNAc(b1-3)}@y1a"' ]] }
+    }, IupacSugar);
+    const supported = (sequence) => {
+        const sugar = new IupacSugar();
+        sugar.sequence = sequence;
+        const tag = group.supportLinkages(sugar);
+        return sugar.composition_for_tag(tag).map( res => res.identifier ).join(',');
+    };
+    assert.equal(supported('GlcNAc(b1-3)GalNAc'), 'GlcNAc', 'Known anomer');
+    assert.equal(supported('GlcNAc(?1-3)GalNAc'), 'GlcNAc', 'Unknown anomer written ?');
+    assert.equal(supported('GlcNAc(u1-3)GalNAc'), 'GlcNAc', 'Unknown anomer written u');
+    assert.equal(supported('GlcNAc(a1-3)GalNAc'), '', 'The other anomer is not supported');
+});
