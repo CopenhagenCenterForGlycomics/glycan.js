@@ -5,6 +5,7 @@ import Sugar from '../../js/Sugar';
 import { ReactionSet, ReactionGroup } from '../../js/ReactionSet';
 
 import {IO as Iupac} from '../../js/CondensedIupac';
+import { Mass } from '../../js/Mass';
 
 class IupacReaction extends Iupac(Reaction) {}
 class IupacSugar extends Iupac(Sugar) {}
@@ -399,4 +400,21 @@ QUnit.test( 'Epimerisation without extension does not work without previous chai
   let supported = test_sugar.composition_for_tag(supported_tag);
   assert.equal(supported.length, 0);
   assert.equal(supported.map( res => res.identifier ).join(','),'');
+});
+
+QUnit.test( 'Epimerising a mass-aware sugar keeps its residues mass-aware' , function( assert ) {
+    class IupacMassSugar extends Mass(Iupac(Sugar)) {}
+    const ndst1 = {
+        NDST1: { reactions: [[ 'GlcA(b1-4)GlcNAc(a1-4)*(u?-?)Xyl(b1-O)Ser+"{HSO3(u?-N)GlcN}@y4a"' ]] }
+    };
+    const reaction = ReactionGroup.groupFromJSON(ndst1, IupacMassSugar).reactions[0].positive[0];
+    const sugar = new IupacMassSugar();
+    sugar.sequence = 'HSO3(u1-3)[GlcA(b1-4)GlcNAc(a1-4)]GlcA(b1-3)Gal(b1-3)Gal(b1-4)Xyl(b1-O)Ser';
+    const glcnac = sugar.composition().filter( res => res.identifier == 'GlcNAc' )[0];
+    reaction.execute(sugar, glcnac);
+    const expected = new IupacMassSugar();
+    expected.sequence = 'HSO3(u1-3)[HSO3(u?-N)[GlcA(b1-4)]GlcN(a1-4)]GlcA(b1-3)Gal(b1-3)Gal(b1-4)Xyl(b1-O)Ser';
+    assert.equal(sugar.sequence, expected.sequence);
+    assert.ok(sugar.composition().every( res => res instanceof IupacMassSugar.Monosaccharide ));
+    assert.equal(sugar.clone().mass.toFixed(4), expected.mass.toFixed(4));
 });

@@ -139,6 +139,45 @@ let find_sugar_substrates = function(sugar,cacheKey) {
   return results;
 };
 
+// Additions re-built with a target sugar's own residue class, per reaction.
+const typed_additions = new WeakMap();
+
+// The reaction's addition, built from the target sugar's Monosaccharide
+// class (e.g. a mass-aware one) so the grafted residues behave like the
+// rest of the sugar. Costs one parse of the (few residue) addition per
+// reaction and residue class, cached; otherwise a clone, as before.
+let addition_for = function(sugar) {
+    const template = this[ reaction_sugar ];
+    const MonoClass = sugar.constructor.Monosaccharide;
+    if (MonoClass === template.constructor.Monosaccharide) {
+        return template.clone();
+    }
+    if (! typed_additions.has(this)) {
+        typed_additions.set(this, new Map());
+    }
+    const by_class = typed_additions.get(this);
+    if (! by_class.has(MonoClass)) {
+        const TypedAddition = class extends template.constructor {
+            static get Monosaccharide() {
+                return MonoClass;
+            }
+        };
+        const typed = new TypedAddition();
+        typed.sequence = template.sequence;
+        by_class.set(MonoClass, typed);
+    }
+    return by_class.get(MonoClass).clone();
+};
+
+// The residue an epimerisation leaves behind: a plain residue of the
+// sugar's own class, keeping the linkage to its parent.
+let epimerised_residue = function(sugar,attachment,identifier) {
+    const residue = new sugar.constructor.Monosaccharide(identifier);
+    residue.anomer = attachment.anomer;
+    residue.parent_linkage = attachment.parent_linkage;
+    return residue;
+};
+
 let execute = function(sugar,residue) {
   let all_locations;
 
@@ -152,9 +191,9 @@ let execute = function(sugar,residue) {
 
   for (let attachment_location of all_locations ) {
     let attachment = sugar.locate_monosaccharide(attachment_location);
-    let addition = this[ reaction_sugar ].clone();
+    let addition = addition_for.call(this,sugar);
     if (addition.root.identifier !== 'Root') {
-      let epimierisable = new EpimerisableMonosaccharide(attachment,addition.root.identifier,true);
+      let epimierisable = epimerised_residue(sugar,attachment,addition.root.identifier);
       if ( (attachment instanceof Repeat.Monosaccharide) && attachment.repeat.mode == Repeat.MODE_MINIMAL && ! (attachment.parent instanceof Repeat.Monosaccharide)  ) {
         // Special case starting repeat
         let current_parent = attachment.parent;
@@ -219,7 +258,7 @@ let execute_all = function(sugar) {
   let results = [];
   let attach_symbol = Symbol('attach');
   for (let attachment of find_sugar_substrates.call(this,sugar)) {
-    let addition = this[ reaction_sugar ].clone();
+    let addition = addition_for.call(this,sugar);
     attachment.setTag(attach_symbol,true);
     let new_sugar = sugar.clone();
     let new_attachment = new_sugar.composition_for_tag(attach_symbol)[0];
