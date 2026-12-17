@@ -630,6 +630,12 @@ https://www.nist.gov/static/glyco-mass-calc/
 
 */
 
+// The derivative on a residue's hydroxyls, which caps the ends a cleavage
+// exposes. A carboxyl-only derivative (lactone, ester, amide on NeuAc) caps
+// none: as for whole residues (MonosaccharideMass atoms), fragments use
+// UNDERIVATISED for the caps and keep the carboxyl change in the residue.
+const hydroxyl_derivative = (derivative) => (derivative instanceof NonReducingDerivative) ? UNDERIVATISED : derivative;
+
 const derivative_info = Symbol('derivative')
 const reducing_end_info = Symbol('reducing_end')
 
@@ -796,4 +802,5 @@ export { C, H, O, N, P, S, NA,
          MONOSACCHARIDES,
          RemovableAtom,
          get_ring_atoms_for,
+         hydroxyl_derivative,
        };

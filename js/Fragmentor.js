@@ -14,7 +14,8 @@ import { C as CSYMB,
          composition_to_mass,
          calculate_a_fragment_composition,
          delete_composition as del,
-         summarise_composition
+         summarise_composition,
+         hydroxyl_derivative
        } from './Mass.js';
 
 const retained_test = (n,i,j) => ((n <= j && i === 0) || ((n <= i || n > j) && i !== 0));
@@ -176,7 +177,7 @@ class FragmentResidue extends TracedMonosaccharide {
     if (result.length < 1) {
       result = del(base_atoms.flat(),a_composition.flat());
     }
-    let reducing_end_atoms = REDUCING_END_FREE.calculate_reducing_end([],this.original.derivative,this);
+    let reducing_end_atoms = REDUCING_END_FREE.calculate_reducing_end([],hydroxyl_derivative(this.original.derivative),this);
     result = del(result, reducing_end_atoms);
     return result;
   }
@@ -255,9 +256,11 @@ let Fragmentable = (base) => class extends base {
   }
 
   get atoms() {
-    // FIXME - the derivatives should be defined per residue if we are
-    // calculating fragment masses
-    let R = [HSYMB].concat(this.root.original.derivative.derivative_atoms);
+    // The cap on the end a b, c or x cleavage exposes: H plus the root's
+    // hydroxyl derivative. A carboxyl derivative on the root (NeuAc lactone,
+    // ester, amide) is already in its residue's atoms.
+    const cap = hydroxyl_derivative(this.root.original.derivative);
+    let R = [HSYMB].concat(cap.derivative_atoms);
     let base_composition = this.composition().map( res => res.atoms ).flat();
     let result_composition = [...base_composition];
 
@@ -304,16 +307,16 @@ let Fragmentable = (base) => class extends base {
     if (this.is_reducing_end) {
 
       const reducing_end_deriv = this.root.original.reducing_end;
-      const other_derivative = this.root.original.derivative;
+      const other_derivative = cap;
       result_composition = reducing_end_deriv.calculate_reducing_end(result_composition,other_derivative,this.root);
 
-      result_composition = del(result_composition,[HSYMB].concat(this.root.original.derivative.derivative_atoms));
+      result_composition = del(result_composition,[HSYMB].concat(cap.derivative_atoms));
 
 
     } else if (this.type.match(/\d,\d-[a]/)) {
 
       const reducing_end_deriv = this.root.original.reducing_end;
-      const other_derivative = this.root.original.derivative;
+      const other_derivative = cap;
       result_composition = reducing_end_deriv.calculate_reducing_end(result_composition,other_derivative,this.root);
     }
 
